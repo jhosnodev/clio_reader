@@ -21,13 +21,21 @@ export function translate(locale: Locale, key: MessageKey, params?: MessageParam
   return interpolate(template, params);
 }
 
+export function selectPlural(locale: Locale, count: number): string {
+  try {
+    return new Intl.PluralRules(locale).select(count);
+  } catch {
+    return count === 1 ? 'one' : 'other';
+  }
+}
+
 export function translatePlural(
   locale: Locale,
   baseKey: string,
   count: number,
   params?: Omit<MessageParams, 'count'>,
 ): string {
-  const category = new Intl.PluralRules(locale).select(count);
+  const category = selectPlural(locale, count);
   const key = `${baseKey}.${category}`;
   const messages = dictionaries[locale] ?? dictionaries[DEFAULT_LOCALE];
   const template = messages[key] ?? messages[`${baseKey}.other`] ?? messages[baseKey] ?? baseKey;

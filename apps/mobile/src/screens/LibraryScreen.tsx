@@ -2,9 +2,10 @@ import React from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import type { Book, Rank } from '@clio-reader/domain';
+import type { Locale } from '@clio-reader/i18n';
 import { BookCard } from '../components/BookCard';
-
-type LibraryTab = 'library' | 'notes' | 'bookmarks';
+import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
+import { useT } from '../i18n';
 
 interface LibraryScreenProps {
   books: readonly Book[];
@@ -16,6 +17,7 @@ interface LibraryScreenProps {
   onSaveRank: (book: Book, rank: Rank) => void;
   tab: LibraryTab;
   onTabChange: (tab: LibraryTab) => void;
+  onLocaleChange: (locale: Locale) => void;
 }
 
 export function LibraryScreen({
@@ -28,11 +30,14 @@ export function LibraryScreen({
   onSaveRank,
   tab,
   onTabChange,
+  onLocaleChange,
 }: LibraryScreenProps): JSX.Element {
+  const { t, locale } = useT();
+
   const confirmRemove = (book: Book): void => {
-    Alert.alert('Eliminar libro', `¿Eliminar "${book.title}" de tu biblioteca?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => onRemoveBook(book) },
+    Alert.alert(t('library.deleteBookTitle'), t('app.deleteBookConfirm', { title: book.title }), [
+      { text: t('app.cancel'), style: 'cancel' },
+      { text: t('app.delete'), style: 'destructive', onPress: () => onRemoveBook(book) },
     ]);
   };
 
@@ -41,25 +46,35 @@ export function LibraryScreen({
       <StatusBar style="light" />
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Mi biblioteca</Text>
-          <Text style={styles.sub}>Tu colección bajo la mirada de Clio</Text>
+          <Text style={styles.title}>{t('library.title')}</Text>
+          <Text style={styles.sub}>{t('library.tagline')}</Text>
         </View>
-        <TouchableOpacity
-          style={[styles.importButton, importing && styles.importButtonDisabled]}
-          onPress={onImportBook}
-          disabled={importing}
-        >
-          <Text style={styles.importButtonText}>{importing ? 'Importando…' : 'Importar'}</Text>
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.localeButton}
+            onPress={() => onLocaleChange(locale === 'es' ? 'en' : 'es')}
+            accessibilityRole="button"
+            accessibilityLabel={t('library.rail.languageSelect')}
+          >
+            <Text style={styles.localeButtonText}>{locale.toUpperCase()}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.importButton, importing && styles.importButtonDisabled]}
+            onPress={onImportBook}
+            disabled={importing}
+          >
+            <Text style={styles.importButtonText}>
+              {importing ? t('library.importing') : t('library.import')}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
       <View style={styles.content}>
         {books.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>📚</Text>
-            <Text style={styles.emptyTitle}>No hay libros importados</Text>
-            <Text style={styles.emptyHint}>
-              Toca &quot;Importar&quot; para agregar tu primer libro.
-            </Text>
+            <Text style={styles.emptyTitle}>{t('library.notes.emptyBooks')}</Text>
+            <Text style={styles.emptyHint}>{t('library.notes.emptyBooksHint')}</Text>
           </View>
         ) : (
           <FlatList
@@ -87,21 +102,7 @@ export function LibraryScreen({
           />
         )}
       </View>
-      <View style={styles.tabs}>
-        {[
-          { id: 'library' as LibraryTab, label: 'Biblioteca' },
-          { id: 'notes' as LibraryTab, label: 'Notas' },
-          { id: 'bookmarks' as LibraryTab, label: 'Marcadores' },
-        ].map((t) => (
-          <TouchableOpacity
-            key={t.id}
-            style={[styles.tab, tab === t.id && styles.tabActive]}
-            onPress={() => onTabChange(t.id)}
-          >
-            <Text style={[styles.tabText, tab === t.id && styles.tabTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      <LibraryTabs tab={tab} onTabChange={onTabChange} />
     </View>
   );
 }
@@ -121,6 +122,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#16141f',
     borderBottomWidth: 1,
     borderBottomColor: '#332f47',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  localeButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#332f47',
+    backgroundColor: '#221f33',
+  },
+  localeButtonText: {
+    color: '#c9a24b',
+    fontSize: 13,
+    fontWeight: '700',
   },
   title: {
     fontSize: 24,
@@ -175,29 +194,5 @@ const styles = StyleSheet.create({
   },
   row: {
     justifyContent: 'space-between',
-  },
-  tabs: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: '#332f47',
-    backgroundColor: '#16141f',
-    paddingBottom: 24,
-  },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  tabActive: {
-    borderTopWidth: 2,
-    borderTopColor: '#c9a24b',
-  },
-  tabText: {
-    fontSize: 13,
-    color: '#6a657a',
-  },
-  tabTextActive: {
-    color: '#c9a24b',
-    fontWeight: '600',
   },
 });

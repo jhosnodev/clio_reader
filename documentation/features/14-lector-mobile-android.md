@@ -34,7 +34,6 @@ Features de `apps/desktop` al cierre del plan móvil:
 | **P1**    | Notas + resaltados: init real + drain de colas + vista de anotaciones en biblioteca | `ReaderScreen` + pantallas |
 | **P1**    | Marcadores: init + drain + vista de marcadores (CRUD compartido con desktop)        | reader compartido + hosts  |
 | **P2**    | Búsqueda de libros + colección (hoy solo FlatList simple)                           | `LibraryScreen`            |
-| **P2**    | i18n EN/ES (strings hardcodeados en español; falta dep `@clio-reader/i18n`)         | Dep + traducir UI          |
 | **P2**    | Paletas/dark-light en la app (`__applyPalette`)                                     | Selector + host            |
 | **P3**    | Export/import anotaciones, feedback, settings de app                                | Pantallas nuevas           |
 
@@ -123,7 +122,7 @@ Fuera del alcance actual (mobile):
 - Preferencias por libro en UI, búsqueda de libros, settings de app.
 - Export/import de anotaciones Markdown (el contrato de paquetes ya lo permite;
   pendiente de UI en mobile).
-- Feedback en mobile, i18n EN/ES en mobile (strings aún en español).
+- Feedback en mobile.
 
 ## Entorno Android (estado de la PC de desarrollo)
 
@@ -190,7 +189,14 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       Fix en `reader-entry.ts`: `deleteNoteFromDrawer()` con borrado optimista
       local + toast (`reader.note.deleteQueued` EN/ES), al estilo de
       `deleteHighlightFromDrawer`.
-- [ ] Resto de Etapa 3 (i18n, paletas, export, feedback).
+- [x] i18n mobile EN/ES: dep `@clio-reader/i18n` + hook `useT`
+      (`apps/mobile/src/i18n.ts`), traducción de Library/Notes/BookCard/Reader/App,
+      toggle `ES/EN` en la cabecera (persiste en `userSettings.locale`), tabs
+      compartidos `LibraryTabs`, fechas vía `formatDate`/`formatRelativeDate`, y
+      fallbacks para Hermes (`Intl.RelativeTimeFormat`/`Intl.PluralRules` en
+      `packages/i18n`, con tests). Locale del dispositivo como default y
+      `getLocale()` en el init del reader.
+- [ ] Resto de Etapa 3 (paletas, export, feedback).
 
 ## Riesgos validados en dispositivo
 

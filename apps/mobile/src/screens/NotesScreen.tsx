@@ -11,8 +11,9 @@ import {
   removeNoteManaged,
 } from '@clio-reader/annotations';
 import type { LibraryRepository } from '@clio-reader/library';
-
-type LibraryTab = 'library' | 'notes' | 'bookmarks';
+import { formatDate } from '@clio-reader/i18n';
+import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
+import { useT } from '../i18n';
 
 interface AnnotationItem {
   readonly id: string;
@@ -81,7 +82,7 @@ async function loadAnnotations(
           body: b.label ?? '',
           locatorJson: JSON.stringify(b.locator),
           createdAt: b.createdAt,
-          preview: b.label ?? 'Marcador',
+          preview: b.label ?? '',
         });
       }
     }),
@@ -102,6 +103,7 @@ export function NotesScreen({
   onTabChange,
   onOpenBook,
 }: NotesScreenProps): JSX.Element {
+  const { t, locale } = useT();
   const [items, setItems] = useState<AnnotationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterKind, setFilterKind] = useState<'all' | 'note' | 'highlight' | 'bookmark'>('all');
@@ -146,14 +148,14 @@ export function NotesScreen({
     (item: AnnotationItem): void => {
       const label =
         item.kind === 'note'
-          ? 'esta nota'
+          ? t('library.thisNote')
           : item.kind === 'highlight'
-            ? 'este resaltado'
-            : 'este marcador';
-      Alert.alert('Eliminar', `¿Eliminar ${label}?`, [
-        { text: 'Cancelar', style: 'cancel' },
+            ? t('library.thisHighlight')
+            : t('library.thisBookmark');
+      Alert.alert(t('app.delete'), t('library.deleteItemConfirm', { what: label }), [
+        { text: t('app.cancel'), style: 'cancel' },
         {
-          text: 'Eliminar',
+          text: t('app.delete'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -175,7 +177,7 @@ export function NotesScreen({
         },
       ]);
     },
-    [repository],
+    [repository, t],
   );
 
   const handleOpen = useCallback(
@@ -187,16 +189,22 @@ export function NotesScreen({
   );
 
   const kindLabel = (kind: AnnotationItem['kind']): string =>
-    kind === 'note' ? 'Nota' : kind === 'highlight' ? 'Resaltado' : 'Marcador';
+    kind === 'note'
+      ? t('library.kind.note')
+      : kind === 'highlight'
+        ? t('library.notes.highlightLabel')
+        : t('library.kind.bookmark');
 
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>{isBookmarksTab ? 'Marcadores' : 'Notas y resaltados'}</Text>
+          <Text style={styles.title}>
+            {isBookmarksTab ? t('library.bookmarks.title') : t('library.notes.titleFull')}
+          </Text>
           <Text style={styles.sub}>
-            {isBookmarksTab ? 'Posiciones guardadas para volver' : 'Tus anotaciones por libro'}
+            {isBookmarksTab ? t('library.bookmarks.subtitle') : t('library.notes.subtitle')}
           </Text>
         </View>
       </View>
@@ -210,7 +218,11 @@ export function NotesScreen({
               onPress={() => setFilterKind(k)}
             >
               <Text style={[styles.chipText, filterKind === k && styles.chipTextActive]}>
-                {k === 'all' ? 'Todo' : k === 'note' ? 'Notas' : 'Resaltados'}
+                {k === 'all'
+                  ? t('library.filter.all')
+                  : k === 'note'
+                    ? t('library.rail.notes')
+                    : t('library.filter.highlights')}
               </Text>
             </TouchableOpacity>
           ))}
@@ -226,18 +238,18 @@ export function NotesScreen({
       <View style={styles.content}>
         {loading ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyHint}>Cargando…</Text>
+            <Text style={styles.emptyHint}>
+              {isBookmarksTab ? t('library.bookmarks.loading') : t('library.notes.loading')}
+            </Text>
           </View>
         ) : shown.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>{isBookmarksTab ? '🔖' : '📝'}</Text>
             <Text style={styles.emptyTitle}>
-              {isBookmarksTab ? 'No hay marcadores' : 'No hay anotaciones'}
+              {isBookmarksTab ? t('library.bookmarks.empty') : t('library.notes.emptyGlobal')}
             </Text>
             <Text style={styles.emptyHint}>
-              {isBookmarksTab
-                ? 'Toca el botón de marcador mientras lees.'
-                : 'Crea notas y resaltados desde el lector.'}
+              {isBookmarksTab ? t('library.bookmarks.emptyHint') : t('library.notes.createHint')}
             </Text>
           </View>
         ) : (
@@ -254,7 +266,7 @@ export function NotesScreen({
                   </Text>
                 </View>
                 <Text style={styles.preview} numberOfLines={3}>
-                  {item.preview}
+                  {item.preview || t('library.kind.bookmark')}
                 </Text>
                 {item.body && item.body !== item.preview && (
                   <Text style={styles.noteBody} numberOfLines={3}>
@@ -262,12 +274,12 @@ export function NotesScreen({
                   </Text>
                 )}
                 <View style={styles.cardBottom}>
-                  <Text style={styles.date}>{new Date(item.createdAt).toLocaleDateString()}</Text>
+                  <Text style={styles.date}>{formatDate(item.createdAt, locale)}</Text>
                   <TouchableOpacity
                     onPress={() => handleDelete(item)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
-                    <Text style={styles.deleteText}>Eliminar</Text>
+                    <Text style={styles.deleteText}>{t('app.delete')}</Text>
                   </TouchableOpacity>
                 </View>
               </TouchableOpacity>
@@ -276,21 +288,7 @@ export function NotesScreen({
         )}
       </View>
 
-      <View style={styles.tabs}>
-        {[
-          { id: 'library' as LibraryTab, label: 'Biblioteca' },
-          { id: 'notes' as LibraryTab, label: 'Notas' },
-          { id: 'bookmarks' as LibraryTab, label: 'Marcadores' },
-        ].map((t) => (
-          <TouchableOpacity
-            key={t.id}
-            style={[styles.tab, tab === t.id && styles.tabActive]}
-            onPress={() => onTabChange(t.id)}
-          >
-            <Text style={[styles.tabText, tab === t.id && styles.tabTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      <LibraryTabs tab={tab} onTabChange={onTabChange} />
     </View>
   );
 }
@@ -425,29 +423,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6a657a',
     textAlign: 'center',
-  },
-  tabs: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: '#332f47',
-    backgroundColor: '#16141f',
-    paddingBottom: 24,
-  },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  tabActive: {
-    borderTopWidth: 2,
-    borderTopColor: '#c9a24b',
-  },
-  tabText: {
-    fontSize: 13,
-    color: '#6a657a',
-  },
-  tabTextActive: {
-    color: '#c9a24b',
-    fontWeight: '600',
   },
 });

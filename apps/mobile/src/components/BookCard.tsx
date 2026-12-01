@@ -1,5 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Pressable } from 'react-native';
+import { formatRelativeDate, type MessageKey } from '@clio-reader/i18n';
+import { useT } from '../i18n';
 
 type ReadingStatus = 'unread' | 'opened' | 'reading';
 type Rank = 0 | 0.5 | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 4.5 | 5;
@@ -58,26 +60,16 @@ function getAuthorLast(author?: string): string {
   return (parts[parts.length - 1] as string) ?? '';
 }
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const STATUS_KEYS: Record<ReadingStatus, MessageKey> = {
+  unread: 'library.status.unread',
+  opened: 'library.status.opened',
+  reading: 'library.status.reading',
+};
 
-function formatDate(timestamp: number): string {
-  const d = new Date(timestamp);
-  return `${d.getDate()} ${MESES[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-function relativeDate(timestamp: number): string {
-  const days = Math.round((Date.now() - timestamp) / 86400000);
-  if (days <= 0) return 'hoy';
-  if (days === 1) return 'ayer';
-  if (days < 7) return `hace ${days} días`;
-  if (days < 30) return `hace ${Math.round(days / 7)} sem.`;
-  return formatDate(timestamp);
-}
-
-const STATUS_CONFIG: Record<ReadingStatus, { label: string; dotColor: string }> = {
-  unread: { label: 'Sin leer', dotColor: '#c17b7b' },
-  opened: { label: 'Abierto', dotColor: '#c9a24b' },
-  reading: { label: 'Leyendo', dotColor: '#4fa393' },
+const STATUS_DOTS: Record<ReadingStatus, string> = {
+  unread: '#c17b7b',
+  opened: '#c9a24b',
+  reading: '#4fa393',
 };
 
 function getStatus(status?: ReadingStatus, lastOpenedAt?: number): ReadingStatus {
@@ -100,8 +92,10 @@ export function BookCard({
   onLongPress,
   onSaveRank,
 }: BookCardProps): JSX.Element {
+  const { t, tp, locale } = useT();
   const status = getStatus(readingStatus, lastOpenedAt);
-  const statusCfg = STATUS_CONFIG[status];
+  const statusLabel = t(STATUS_KEYS[status]);
+  const statusDot = STATUS_DOTS[status];
   const [c1] = getCoverColors(title);
   const glyph = getGlyph(title);
   const authorLast = getAuthorLast(author);
@@ -135,8 +129,8 @@ export function BookCard({
           <Text style={styles.docTypeText}>{format.toUpperCase()}</Text>
         </View>
         <View style={styles.statusTag}>
-          <View style={[styles.dot, { backgroundColor: statusCfg.dotColor }]} />
-          <Text style={styles.statusText}>{statusCfg.label}</Text>
+          <View style={[styles.dot, { backgroundColor: statusDot }]} />
+          <Text style={styles.statusText}>{statusLabel}</Text>
         </View>
         {status === 'reading' && progressPercent !== undefined && progressPercent > 0 && (
           <View style={styles.progressBar}>
@@ -155,12 +149,18 @@ export function BookCard({
         )}
         <View style={styles.cardMeta}>
           {lastOpenedAt ? (
-            <Text style={styles.metaText}>Visto {relativeDate(lastOpenedAt)}</Text>
+            <Text style={styles.metaText}>
+              {t('library.card.viewed', { when: formatRelativeDate(lastOpenedAt, locale) })}
+            </Text>
           ) : addedAt ? (
-            <Text style={styles.metaText}>Añadido {relativeDate(addedAt)}</Text>
+            <Text style={styles.metaText}>
+              {t('library.card.added', { when: formatRelativeDate(addedAt, locale) })}
+            </Text>
           ) : null}
           {progressPercent !== undefined && progressPercent > 0 && (
-            <Text style={[styles.metaText, { color: '#4fa393' }]}>{progressPercent}% leído</Text>
+            <Text style={[styles.metaText, { color: '#4fa393' }]}>
+              {t('library.card.progress', { percent: progressPercent })}
+            </Text>
           )}
         </View>
         {((rank !== undefined && rank > 0) || onSaveRank) && (
@@ -168,7 +168,7 @@ export function BookCard({
             <View
               style={styles.rankStarsRow}
               accessibilityRole="radiogroup"
-              accessibilityLabel={`Rating: ${rank ?? 0} de 5 estrellas`}
+              accessibilityLabel={t('library.card.rating', { rank: rank ?? 0 })}
             >
               {[1, 2, 3, 4, 5].map((s) => {
                 const currentRank = rank ?? 0;
@@ -182,7 +182,7 @@ export function BookCard({
                     onPress={() => handleStarPress(s, !isFull && (isHalf || currentRank < s - 0.5))}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: isFull || isHalf }}
-                    accessibilityLabel={`${s} estrella${s > 1 ? 's' : ''}`}
+                    accessibilityLabel={tp('library.card.star', s)}
                   >
                     <View style={styles.starWrapper}>
                       <Text style={styles.starEmpty}>☆</Text>
@@ -200,7 +200,7 @@ export function BookCard({
               <Pressable
                 style={styles.clearRankBtn}
                 onPress={() => onSaveRank(0 as Rank)}
-                accessibilityLabel="Limpiar rating"
+                accessibilityLabel={t('library.card.clearRating')}
                 accessibilityRole="button"
               >
                 <Text style={styles.clearRankText}>×</Text>

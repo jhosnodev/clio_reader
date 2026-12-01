@@ -28,6 +28,8 @@ import {
   parseLocator,
 } from '@clio-reader/reader-core';
 import type { MobileBridge } from '../bridges/mobile-bridge';
+import { getLocale, type MessageKey } from '@clio-reader/i18n';
+import { useT } from '../i18n';
 import { interpretMessage } from '../reader/host-messages';
 import { resolveReaderHtmlUri } from '../reader/reader-asset';
 import {
@@ -108,9 +110,10 @@ export function ReaderScreen({
   repository,
   onClose,
 }: ReaderScreenProps): JSX.Element {
+  const { t } = useT();
   const webViewRef = useRef<WebView>(null);
   const [readerUri, setReaderUri] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<MessageKey | null>(null);
   const initializedRef = useRef(false);
   const closingRef = useRef(false);
   const lastLocatorRef = useRef<ReaderLocator | null>(null);
@@ -129,7 +132,7 @@ export function ReaderScreen({
       })
       .catch((err) => {
         console.warn('[mobile] resolveReaderHtmlUri error:', err);
-        if (!cancelled) setLoadError('No se pudo preparar el lector.');
+        if (!cancelled) setLoadError('reader.loadFailed');
       });
     return () => {
       cancelled = true;
@@ -342,8 +345,7 @@ export function ReaderScreen({
         ...bookPrefs,
       };
 
-      const locale =
-        typeof navigator !== 'undefined' && navigator.language ? navigator.language : undefined;
+      const locale = getLocale();
 
       const initData: HostInitData = {
         locale,
@@ -391,7 +393,7 @@ export function ReaderScreen({
         })(); true;`,
       );
     } catch {
-      setLoadError('No se pudo cargar el contenido del libro.');
+      setLoadError('reader.loadContentFailed');
     }
   }, [
     bookId,
@@ -435,7 +437,7 @@ export function ReaderScreen({
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backButton} onPress={handleClose}>
-          <Text style={styles.backButtonText}>← Biblioteca</Text>
+          <Text style={styles.backButtonText}>← {t('library.tab.library')}</Text>
         </TouchableOpacity>
         <Text style={styles.title} numberOfLines={1}>
           {title}
@@ -445,9 +447,9 @@ export function ReaderScreen({
       <View style={styles.content}>
         {loadError ? (
           <View style={styles.centered}>
-            <Text style={styles.errorText}>{loadError}</Text>
+            <Text style={styles.errorText}>{t(loadError)}</Text>
             <TouchableOpacity style={styles.retryButton} onPress={handleClose}>
-              <Text style={styles.retryButtonText}>Volver</Text>
+              <Text style={styles.retryButtonText}>{t('reader.back')}</Text>
             </TouchableOpacity>
           </View>
         ) : sourceUri ? (
@@ -466,7 +468,7 @@ export function ReaderScreen({
             renderLoading={() => (
               <View style={styles.centered}>
                 <ActivityIndicator color="#c9a24b" />
-                <Text style={styles.loadingText}>Cargando libro…</Text>
+                <Text style={styles.loadingText}>{t('reader.loading')}</Text>
               </View>
             )}
           />

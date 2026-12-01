@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Alert, SafeAreaView } from 'react-native';
 import type { Book, Rank } from '@clio-reader/domain';
+import { coerceLocale, setLocale, type Locale } from '@clio-reader/i18n';
 import { listBooks, removeBook, type LibraryRepository } from '@clio-reader/library';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { NotesScreen } from './src/screens/NotesScreen';
@@ -9,13 +10,16 @@ import { useAppLifecycle } from './src/bridges/lifecycle';
 import { createMobileBridge } from './src/bridges/mobile-bridge';
 import { createRepository } from './src/repository';
 import { importFileToLibrary } from './src/library/import-book';
+import { bootstrapLocale, useT } from './src/i18n';
+import type { LibraryTab } from './src/components/LibraryTabs';
 
 const repository: LibraryRepository = createRepository();
 const bridge = createMobileBridge();
 
-type LibraryTab = 'library' | 'notes' | 'bookmarks';
+bootstrapLocale();
 
 export default function App(): JSX.Element {
+  const { t } = useT();
   const [books, setBooks] = useState<readonly Book[]>([]);
   const [progressByBook, setProgressByBook] = useState<Record<string, number>>({});
   const [openBook, setOpenBook] = useState<{ book: Book; initialLocator?: string } | null>(null);
@@ -41,6 +45,28 @@ export default function App(): JSX.Element {
     void loadBooks();
   }, [loadBooks]);
 
+  useEffect(() => {
+    void repository
+      .getUserSettings()
+      .then((settings) => {
+        const stored = coerceLocale(settings.locale);
+        if (stored) setLocale(stored);
+      })
+      .catch((err) => {
+        console.warn('[mobile] error cargando idioma:', err);
+      });
+  }, []);
+
+  const handleLocaleChange = useCallback((locale: Locale): void => {
+    setLocale(locale);
+    void repository
+      .getUserSettings()
+      .then((settings) => repository.saveUserSettings({ ...settings, locale }))
+      .catch((err) => {
+        console.warn('[mobile] error guardando idioma:', err);
+      });
+  }, []);
+
   useAppLifecycle(
     () => {
       console.log('[mobile] app suspendida');
@@ -61,12 +87,12 @@ export default function App(): JSX.Element {
       await loadBooks();
     } catch (err) {
       console.warn('[mobile] error importando libro:', err);
-      const message = err instanceof Error ? err.message : 'No se pudo importar el libro.';
-      Alert.alert('No se pudo importar', message);
+      const message = err instanceof Error ? err.message : t('library.importBookFailed');
+      Alert.alert(t('library.importBookFailedTitle'), message);
     } finally {
       setImporting(false);
     }
-  }, [importing, loadBooks]);
+  }, [importing, loadBooks, t]);
 
   const handleOpenBook = useCallback(async (book: Book, initialLocator?: string): Promise<void> => {
     try {
@@ -146,6 +172,7 @@ export default function App(): JSX.Element {
           onSaveRank={(book, rank) => void handleSaveRank(book, rank)}
           tab={tab}
           onTabChange={setTab}
+          onLocaleChange={handleLocaleChange}
         />
       ) : (
         <NotesScreen

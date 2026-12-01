@@ -764,9 +764,13 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
       bookmark, abrir anotación en posición, cascada al eliminar libro;
       fixes: carrera read-modify-write en `LocalRepository` y marker
       `__VITE_PRELOAD__` del bundle del reader (PDF)
+- [x] i18n mobile EN/ES: dep `@clio-reader/i18n`, hook `useT`, toggle `ES/EN` en
+      la cabecera de `LibraryScreen` (persiste en `userSettings.locale`), tabs
+      compartidos `LibraryTabs`, fechas con `formatDate`/`formatRelativeDate` y
+      fallbacks Hermes (`Intl.RelativeTimeFormat`/`Intl.PluralRules`)
 - [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
       (ver riesgos en la spec; worker PDF ya validado ✅)
-- [ ] Retomar resto de Etapa 3 (i18n, paletas, export, feedback) cuando aplique
+- [ ] Retomar resto de Etapa 3 (paletas, export, feedback) cuando aplique
 
 ### Clio Feedback Core (Fase 10)
 
