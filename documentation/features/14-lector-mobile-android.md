@@ -185,6 +185,11 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       tenía reglas CSS (solo existían para `.note-edit`/`.note-delete`) → ancho
       0 px e imposible de tocar en desktop y móvil. Fix en `reader.css`:
       añadir `.hl-delete` a los selectores de tamaño, hover y svg.
+- [x] Fix `.note-delete` del drawer sin refresco: solo encolaba
+      `__pendingNoteDelete` y la fila quedaba visible hasta reabrir el drawer.
+      Fix en `reader-entry.ts`: `deleteNoteFromDrawer()` con borrado optimista
+      local + toast (`reader.note.deleteQueued` EN/ES), al estilo de
+      `deleteHighlightFromDrawer`.
 - [ ] Resto de Etapa 3 (i18n, paletas, export, feedback).
 
 ## Riesgos validados en dispositivo
@@ -217,7 +222,8 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
 - [x] Vista de anotaciones: listar ✅, borrar ✅, abrir libro en la posición
       exacta ✅ (locator de la página == locator de la nota).
 - [x] Eliminar libro → anotaciones, marcadores y progreso en cascada ✅.
-- [ ] Editar/borrar nota en desktop (CRUD reader compartido; smoke mobile hecho).
+- [x] Editar/borrar nota en desktop (CDP sobre Electron: crear anclado a
+      selección real → editar → borrar; ver fix del borrado en el plan).
 - [x] 6 colores de resaltado (los 6 del palette creados por el flujo real:
       toque largo → widget → color) y borrado desde el drawer (`.hl-delete`;
       requería el fix de CSS, ver plan).

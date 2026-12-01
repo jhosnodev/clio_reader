@@ -222,6 +222,7 @@ export const es: Record<MessageKey, string> = {
   'reader.note.queued': 'Nota en cola',
   'reader.note.queuedAnchored': 'Nota anclada al texto en cola',
   'reader.note.updateQueued': 'Actualización en cola',
+  'reader.note.deleteQueued': 'Nota en cola para eliminar',
   'reader.note.saved': 'Nota guardada',
   'reader.highlight.saved': 'Resaltado guardado',
   'reader.error.open': 'Error al abrir el libro',

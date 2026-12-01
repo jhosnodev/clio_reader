@@ -218,6 +218,7 @@ export const en = {
   'reader.note.queued': 'Note queued',
   'reader.note.queuedAnchored': 'Anchored note queued',
   'reader.note.updateQueued': 'Update queued',
+  'reader.note.deleteQueued': 'Note queued for deletion',
   'reader.note.saved': 'Note saved',
   'reader.highlight.saved': 'Highlight saved',
   'reader.error.open': 'Error opening the book',

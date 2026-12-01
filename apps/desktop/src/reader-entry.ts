@@ -1603,9 +1603,7 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
   list.querySelectorAll('.note-delete').forEach((btn) => {
     btn.addEventListener('click', () => {
       const noteId = (btn as HTMLElement).dataset.noteId;
-      if (noteId) {
-        window.__pendingNoteDelete = noteId;
-      }
+      if (noteId) deleteNoteFromDrawer(noteId);
     });
   });
 
@@ -1755,6 +1753,13 @@ async function jumpToHighlight(highlightId: string): Promise<void> {
   }
 
   showToast(t('reader.highlight.otherChapter'));
+}
+
+function deleteNoteFromDrawer(noteId: string): void {
+  window.__pendingNoteDelete = noteId;
+  currentNotes = currentNotes.filter((n) => n.id !== noteId);
+  renderNotesList(currentNotes);
+  showToast(t('reader.note.deleteQueued'));
 }
 
 function deleteHighlightFromDrawer(highlightId: string): void {
