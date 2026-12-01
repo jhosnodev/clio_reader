@@ -66,6 +66,29 @@ describe('LocalRepository', () => {
     expect(await repository.listNotes('book-1')).toHaveLength(0);
   });
 
+  it('serializes concurrent writes so no update is lost', async () => {
+    const repository = new LocalRepository(new InMemoryKeyValueStore());
+    const note = {
+      id: 'note-race',
+      bookId: 'book-1',
+      locator: { format: 'cbz' as const, page: 3 },
+      body: 'Keep me',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const progress = createReadingProgress({
+      bookId: 'book-1',
+      locator: { format: 'pdf', page: 1, zoom: 1 },
+      percent: 0.1,
+      updatedAt: 1,
+    });
+
+    await Promise.all([repository.saveProgress(progress), repository.saveNote(note)]);
+
+    expect(await repository.listNotes('book-1')).toHaveLength(1);
+    expect(await repository.getProgress('book-1')).toEqual(progress);
+  });
+
   it('reports invalid persisted JSON', async () => {
     const store = new InMemoryKeyValueStore();
     await store.set('clio-reader.state', '{invalid');
