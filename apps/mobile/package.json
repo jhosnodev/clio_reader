@@ -26,6 +26,7 @@
     "@clio-reader/reader-pdf": "workspace:*",
     "@clio-reader/reader-session": "workspace:*",
     "@clio-reader/storage": "workspace:*",
+    "@clio-reader/themes": "workspace:*",
     "expo": "~52.0.0",
     "expo-asset": "11.0.5",
     "expo-build-properties": "^58.0.12",

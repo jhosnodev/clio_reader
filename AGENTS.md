@@ -768,9 +768,12 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
       la cabecera de `LibraryScreen` (persiste en `userSettings.locale`), tabs
       compartidos `LibraryTabs`, fechas con `formatDate`/`formatRelativeDate` y
       fallbacks Hermes (`Intl.RelativeTimeFormat`/`Intl.PluralRules`)
+- [x] Paletas mobile: `@clio-reader/themes` compartido (datos + `buildPaletteCss`),
+      selector `PalettePicker` en cabecera, persistencia en `userSettings.paletteId`
+      e inyección `__applyPalette` al reader (chrome RN fijo oscuro)
 - [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
       (ver riesgos en la spec; worker PDF ya validado ✅)
-- [ ] Retomar resto de Etapa 3 (paletas, export, feedback) cuando aplique
+- [ ] Retomar resto de Etapa 3 (export, feedback) cuando aplique
 
 ### Clio Feedback Core (Fase 10)
 

@@ -24,7 +24,7 @@ import {
 } from '@clio-reader/annotations';
 import type { FeedbackDocumentFormat, ReaderLocator, ReaderPreferences } from '@clio-reader/domain';
 import { createDefaultPreferences } from '@clio-reader/domain';
-import { getPalette, LIGHT_DEFAULTS } from '../themes';
+import { buildPaletteCss } from '../themes';
 import { FeedbackPanel } from './FeedbackPanel';
 import { useT } from '../i18n';
 import {
@@ -63,34 +63,6 @@ type FileStatus = 'checking' | 'found' | 'not-found';
 /* ==========================================================================
    Helper: build palette CSS string for webview injection
    ========================================================================== */
-
-function hexToRgb(hex: string): string {
-  const digits = hex.replace('#', '');
-  const full = digits.length === 3 ? digits.replace(/./g, (c) => c + c) : digits;
-  const value = Number.parseInt(full, 16);
-  return `${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}`;
-}
-
-function buildPaletteCss(paletteId: string, mode: 'dark' | 'light'): string {
-  const palette = getPalette(paletteId);
-  const src = mode === 'dark' ? palette.dark : LIGHT_DEFAULTS;
-  const vars: string[] = [];
-  for (const [key, val] of Object.entries(src)) {
-    vars.push(`--${key}:${val}`);
-  }
-  // RGB decompositions always from dark palette
-  if (mode === 'light') {
-    vars.push(`--gold-rgb:${palette.dark['gold-rgb']}`);
-    vars.push(`--verdigris-rgb:${palette.dark['verdigris-rgb']}`);
-    vars.push(`--ink950-rgb:${palette.dark['ink950-rgb']}`);
-    vars.push(`--rose-rgb:${palette.dark['rose-rgb']}`);
-  }
-  // Tinta del resaltado de texto anotado: gold sobre oscuro, gold-bright sobre claro.
-  vars.push(
-    `--mark-rgb:${hexToRgb(mode === 'dark' ? palette.dark.gold : palette.dark['gold-bright'])}`,
-  );
-  return vars.join(';');
-}
 
 /* ==========================================================================
    Helper: URL del reader.html resuelta contra la URL del documento host

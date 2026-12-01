@@ -5,6 +5,7 @@ import type { Book, Rank } from '@clio-reader/domain';
 import type { Locale } from '@clio-reader/i18n';
 import { BookCard } from '../components/BookCard';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
+import { PalettePicker } from '../components/PalettePicker';
 import { useT } from '../i18n';
 
 interface LibraryScreenProps {
@@ -18,6 +19,8 @@ interface LibraryScreenProps {
   tab: LibraryTab;
   onTabChange: (tab: LibraryTab) => void;
   onLocaleChange: (locale: Locale) => void;
+  paletteId: string;
+  onPaletteChange: (paletteId: string) => void;
 }
 
 export function LibraryScreen({
@@ -31,6 +34,8 @@ export function LibraryScreen({
   tab,
   onTabChange,
   onLocaleChange,
+  paletteId,
+  onPaletteChange,
 }: LibraryScreenProps): JSX.Element {
   const { t, locale } = useT();
 
@@ -50,6 +55,7 @@ export function LibraryScreen({
           <Text style={styles.sub}>{t('library.tagline')}</Text>
         </View>
         <View style={styles.headerActions}>
+          <PalettePicker paletteId={paletteId} onSelect={onPaletteChange} />
           <TouchableOpacity
             style={styles.localeButton}
             onPress={() => onLocaleChange(locale === 'es' ? 'en' : 'es')}

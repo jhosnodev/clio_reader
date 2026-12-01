@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Alert, SafeAreaView } from 'react-native';
-import type { Book, Rank } from '@clio-reader/domain';
+import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode, type Rank } from '@clio-reader/domain';
 import { coerceLocale, setLocale, type Locale } from '@clio-reader/i18n';
 import { listBooks, removeBook, type LibraryRepository } from '@clio-reader/library';
 import { LibraryScreen } from './src/screens/LibraryScreen';
@@ -25,6 +25,10 @@ export default function App(): JSX.Element {
   const [openBook, setOpenBook] = useState<{ book: Book; initialLocator?: string } | null>(null);
   const [tab, setTab] = useState<LibraryTab>('library');
   const [importing, setImporting] = useState(false);
+  const [palettePref, setPalettePref] = useState<{ id: string; mode: PaletteMode }>({
+    id: DEFAULT_USER_SETTINGS.paletteId,
+    mode: DEFAULT_USER_SETTINGS.mode,
+  });
 
   const loadBooks = useCallback(async (): Promise<void> => {
     try {
@@ -51,6 +55,7 @@ export default function App(): JSX.Element {
       .then((settings) => {
         const stored = coerceLocale(settings.locale);
         if (stored) setLocale(stored);
+        setPalettePref({ id: settings.paletteId, mode: settings.mode });
       })
       .catch((err) => {
         console.warn('[mobile] error cargando idioma:', err);
@@ -64,6 +69,16 @@ export default function App(): JSX.Element {
       .then((settings) => repository.saveUserSettings({ ...settings, locale }))
       .catch((err) => {
         console.warn('[mobile] error guardando idioma:', err);
+      });
+  }, []);
+
+  const handlePaletteChange = useCallback((paletteId: string): void => {
+    setPalettePref((prev) => ({ id: paletteId, mode: prev.mode }));
+    void repository
+      .getUserSettings()
+      .then((settings) => repository.saveUserSettings({ ...settings, paletteId }))
+      .catch((err) => {
+        console.warn('[mobile] error guardando paleta:', err);
       });
   }, []);
 
@@ -153,6 +168,8 @@ export default function App(): JSX.Element {
           {...(openBook.initialLocator ? { initialLocator: openBook.initialLocator } : {})}
           bridge={bridge}
           repository={repository}
+          paletteId={palettePref.id}
+          paletteMode={palettePref.mode}
           onClose={handleCloseBook}
         />
       </SafeAreaView>
@@ -173,6 +190,8 @@ export default function App(): JSX.Element {
           tab={tab}
           onTabChange={setTab}
           onLocaleChange={handleLocaleChange}
+          paletteId={palettePref.id}
+          onPaletteChange={handlePaletteChange}
         />
       ) : (
         <NotesScreen

@@ -17,10 +17,12 @@ import {
 import {
   createDefaultPreferences,
   normalizeRank,
+  type PaletteMode,
   type Rank,
   type ReaderLocator,
   type ReaderPreferences,
 } from '@clio-reader/domain';
+import { buildPaletteCss } from '@clio-reader/themes';
 import {
   getResumePositionOrder,
   getResumeScrollRatio,
@@ -54,6 +56,8 @@ interface ReaderScreenProps {
   initialLocator?: string | undefined;
   bridge: MobileBridge;
   repository: LibraryRepository;
+  paletteId: string;
+  paletteMode: PaletteMode;
   onClose: () => void;
 }
 
@@ -108,6 +112,8 @@ export function ReaderScreen({
   initialLocator,
   bridge,
   repository,
+  paletteId,
+  paletteMode,
   onClose,
 }: ReaderScreenProps): JSX.Element {
   const { t } = useT();
@@ -381,8 +387,11 @@ export function ReaderScreen({
         resumeJs = `if (window.__goToPage) { window.__goToPage(${savedLocator.page}); }`;
       }
 
+      const paletteCss = buildPaletteCss(paletteId, paletteMode);
+
       webViewRef.current?.injectJavaScript(
         `(function () {
+          if (window.__applyPalette) window.__applyPalette(${JSON.stringify(paletteCss)});
           var p = window.__initFromHost(${JSON.stringify(initData)});
           var chain = Promise.resolve(p);
           if (${resumeJs ? 'true' : 'false'}) {
@@ -402,6 +411,8 @@ export function ReaderScreen({
     fileUri,
     format,
     initialLocator,
+    paletteId,
+    paletteMode,
     rank,
     repository,
     title,

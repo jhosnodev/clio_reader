@@ -34,7 +34,6 @@ Features de `apps/desktop` al cierre del plan móvil:
 | **P1**    | Notas + resaltados: init real + drain de colas + vista de anotaciones en biblioteca | `ReaderScreen` + pantallas |
 | **P1**    | Marcadores: init + drain + vista de marcadores (CRUD compartido con desktop)        | reader compartido + hosts  |
 | **P2**    | Búsqueda de libros + colección (hoy solo FlatList simple)                           | `LibraryScreen`            |
-| **P2**    | Paletas/dark-light en la app (`__applyPalette`)                                     | Selector + host            |
 | **P3**    | Export/import anotaciones, feedback, settings de app                                | Pantallas nuevas           |
 
 ## Arquitectura
@@ -118,7 +117,6 @@ Incluido:
 
 Fuera del alcance actual (mobile):
 
-- `__applyPalette` (depende del módulo `themes` del desktop).
 - Preferencias por libro en UI, búsqueda de libros, settings de app.
 - Export/import de anotaciones Markdown (el contrato de paquetes ya lo permite;
   pendiente de UI en mobile).
@@ -196,7 +194,12 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       fallbacks para Hermes (`Intl.RelativeTimeFormat`/`Intl.PluralRules` en
       `packages/i18n`, con tests). Locale del dispositivo como default y
       `getLocale()` en el init del reader.
-- [ ] Resto de Etapa 3 (paletas, export, feedback).
+- [x] Paletas mobile: datos y `buildPaletteCss` en `packages/themes`
+      (`@clio-reader/themes` compartido con desktop), selector `PalettePicker`
+      en la cabecera de `LibraryScreen`, persistencia en `UserSettings.paletteId`
+      e inyección `window.__applyPalette` en el init de `ReaderScreen`.
+      El chrome RN permanece oscuro (sin dark/light en la UI nativa).
+- [ ] Resto de Etapa 3 (export, feedback).
 
 ## Riesgos validados en dispositivo
 
