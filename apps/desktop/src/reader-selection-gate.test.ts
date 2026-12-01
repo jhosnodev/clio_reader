@@ -65,16 +65,18 @@ describe('createSelectionGate', () => {
     expect(onSettled).not.toHaveBeenCalled();
   });
 
-  it('no captura si el gesto se cancela', () => {
+  it('estabiliza tras cancelar para capturar la selección viva (Android)', () => {
     const onSettled = vi.fn();
     const gate = createSelectionGate(SETTLE_MS, onSettled);
 
     gate.pointerDown();
     gate.request();
     gate.pointerCancel();
-    vi.advanceTimersByTime(SETTLE_MS * 2);
-
+    vi.advanceTimersByTime(SETTLE_MS - 1);
     expect(onSettled).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
   it('captura la selección hecha con teclado tras soltar la tecla', () => {

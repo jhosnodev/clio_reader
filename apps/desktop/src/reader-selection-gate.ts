@@ -3,7 +3,9 @@ export interface SelectionGate {
   pointerDown(): void;
   /** El usuario suelta el puntero: la captura puede empezar a estabilizarse. */
   pointerUp(): void;
-  /** El gesto se canceló (táctil, Escape): no se captura nada. */
+  /** El gesto se canceló (p. ej. la toolbar nativa de Android roba el puntero
+   *  tras un long-press): la selección puede seguir viva, así que se estabiliza
+   *  y se captura lo que haya. */
   pointerCancel(): void;
   /** La selección del documento cambió. */
   request(): void;
@@ -46,6 +48,7 @@ export function createSelectionGate(settleMs: number, onSettled: () => void): Se
     },
     pointerCancel() {
       pointerIsDown = false;
+      schedule();
     },
     request() {
       if (pointerIsDown) return;

@@ -6,3 +6,4 @@ coverage
 pnpm-lock.yaml
 packages/reader-epub/repro-runtime.mjs
 apps/mobile/assets/reader.html
+apps/mobile/.expo

@@ -820,7 +820,8 @@ button {
   gap: 4px;
 }
 .note-edit,
-.note-delete {
+.note-delete,
+.hl-delete {
   width: 24px;
   height: 24px;
   border-radius: 6px;
@@ -835,13 +836,15 @@ button {
   color: var(--verdigris);
   background: rgba(var(--verdigris-rgb), 0.12);
 }
-.note-delete:hover {
+.note-delete:hover,
+.hl-delete:hover {
   opacity: 1;
   color: var(--rose);
   background: rgba(var(--rose-rgb), 0.12);
 }
 .note-edit svg,
-.note-delete svg {
+.note-delete svg,
+.hl-delete svg {
   width: 14px;
   height: 14px;
 }

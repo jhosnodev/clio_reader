@@ -135,6 +135,7 @@ export const en = {
   'reader.noteSaveFailed': 'The note could not be saved',
   'reader.noteUpdateFailed': 'The note could not be updated',
   'reader.highlightSaveFailed': 'The highlight could not be saved',
+  'reader.bookmarkSaveFailed': 'The bookmark could not be saved',
 
   'reader.documentTitle': 'Reader — Clio',
   'reader.back': 'Back to library',

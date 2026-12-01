@@ -13,7 +13,7 @@
 | 6    | Renderer EPUB           | ✅ Completa |
 | 7    | Progreso/settings       | ✅ En beta  |
 | 8    | Marcadores/notas        | ✅ En beta  |
-| 9    | Android (Etapa 3)       | ⏸️ Diferida |
+| 9    | Android (Etapa 3)       | 🔨 En curso |
 | 10   | Clio Feedback Core      | ⚠️ Parcial  |
 
 > **Beta lanzada:** Fases 7 y 8 entregadas en beta; a la espera de feedback de
@@ -21,8 +21,8 @@
 
 > **Orden de etapas** (fuente: [`documentation/00-vision-roadmap.md`](documentation/00-vision-roadmap.md)):
 > **Etapa 1 Desktop (actual)** → **Etapa 2 Plugin Obsidian (F-010)** → **Etapa 3 Android**
-> (Fase 9, base construida). MVP solo Desktop (Windows/Linux); sin sincronización
-> hasta validar necesidad.
+> (Fase 9, base construida; alcance ampliado con notas y marcadores). MVP solo
+> Desktop (Windows/Linux); sin sincronización hasta validar necesidad.
 
 ## 2. Arquitectura
 
@@ -466,7 +466,7 @@ interface PersistenceState {
 | `fontFamily`       | system, serif, sans, dyslexic | system  |
 | `margin`           | 8 – 120 px                    | 48      |
 | `readingDirection` | ltr, rtl                      | ltr     |
-| `percent`          | 0 – 100                       | 0       |
+| `percent`          | 0 – 1 (fracción; la UI ×100)  | 0       |
 
 ### Colores
 
@@ -522,6 +522,7 @@ construirlo antes de empaquetar.
 ```bash
 pnpm build                                                # Requerido: dist de packages
 pnpm --filter @clio-reader/mobile build:reader            # Genera assets/reader.html
+pnpm --filter @clio-reader/mobile generate-assets         # Iconos/splash desde apps/desktop/resources (sharp)
 pnpm --filter @clio-reader/mobile start                   # Metro
 pnpm --filter @clio-reader/mobile android                 # Metro + dispositivo/emulador
 pnpm --filter @clio-reader/mobile ios                     # Metro + simulador iOS
@@ -740,19 +741,32 @@ test: add integration tests for progress persistence
 - [x] Ordenamiento por posición o fecha
 - [x] Integrar `@clio-reader/annotations` en desktop (filtro/orden/búsqueda/export)
 - [x] Exportar/importar anotaciones por libro como Markdown (sección de notas)
-- [ ] Reemplazar el stub `setupBookmark()` del reader
+- [x] Reemplazar el stub `setupBookmark()` del reader (CRUD completo compartido)
 - [ ] Mobile (Android): notas (fuera de alcance desktop)
 
-### Fase 9 — Android (base construida, Etapa 3 — ⏸️ diferida)
+### Fase 9 — Android (base construida, Etapa 3 — 🔨 en curso)
 
-Spec: `documentation/features/14-lector-mobile-android.md`
+Spec: `documentation/features/14-lector-mobile-android.md` (incluye reporte de
+estado desktop/mobile, brecha, entorno Android y plan de trabajo).
 
 - [x] Bundle del reader reutilizable en WebView (`vite.reader.mobile.config.ts`)
 - [x] Importar, abrir, eliminar y rank de libros
 - [x] Progreso (locator + percent) y preferencias globales desde el reader
 - [x] Persistencia JSON sobre `expo-file-system` (`LocalRepository`)
-- [ ] Validar en dispositivo: worker PDF, memoria de archivos grandes, carga `file://` (ver riesgos en la spec)
-- [ ] Retomar en la Etapa 3 cuando dominio y contratos de exportación (F-001) estén maduros
+- [x] Reporte de estado y plan en la spec 14 (brecha, entorno, alcance)
+- [x] Setup entorno Android (variables, cmdline-tools, AVD) — ver spec 14 §Entorno
+- [x] Notas/resaltados mobile: init real + drain de colas + `locale`
+- [x] Vista de anotaciones en biblioteca mobile (`NotesScreen`)
+- [x] Marcadores mobile: init + drain + `BookmarksScreen` (CRUD compartido)
+- [x] Navegación mobile a anotaciones/marcadores + `initialLocator`
+- [x] Smoke en emulador: importar EPUB/PDF/CBZ/MD y abrir cada uno,
+      progreso/reanudación, CRUD de notas (drawer + `NotesScreen`), resaltado y
+      bookmark, abrir anotación en posición, cascada al eliminar libro;
+      fixes: carrera read-modify-write en `LocalRepository` y marker
+      `__VITE_PRELOAD__` del bundle del reader (PDF)
+- [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
+      (ver riesgos en la spec; worker PDF ya validado ✅)
+- [ ] Retomar resto de Etapa 3 (i18n, paletas, export, feedback) cuando aplique
 
 ### Clio Feedback Core (Fase 10)
 

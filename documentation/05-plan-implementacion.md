@@ -186,21 +186,27 @@ Se implementarán crear, listar, abrir, editar y eliminar para notas; y crear, l
 
 **Salida:** el usuario puede recuperar sus anotaciones en el libro correcto sin conexión y sin perfiles.
 
-### Fase 9 — Android (base construida, Etapa 3) — **⏸️ Diferida**
+### Fase 9 — Android (base construida, Etapa 3) — **🔨 En curso**
 
-**Objetivo:** llevar el lector a Android sin duplicar el dominio. **Esta fase
-queda diferida a la Etapa 3** (ver [`00-vision-roadmap.md`](./00-vision-roadmap.md));
-el trabajo hecho se conserva y no se descarta.
+**Objetivo:** llevar el lector a Android sin duplicar el dominio. **Alcance
+Etapa 3 ampliado con notas, resaltados y marcadores** (CRUD compartido con
+desktop); el reporte de estado, la brecha mobile/desktop y el entorno Android
+viven en la spec (ver [`00-vision-roadmap.md`](./00-vision-roadmap.md)).
 
 Spec: [`features/14-lector-mobile-android.md`](./features/14-lector-mobile-android.md).
 
 El shell Expo/React Native importa, abre, navega y persiste libros reutilizando el bundle del reader de desktop dentro de `react-native-webview`, con persistencia JSON sobre `expo-file-system` (`LocalRepository`). Se comparten dominio, casos de uso, adaptadores y contratos; solo cambian selector de archivos, almacenamiento, ciclo de vida y WebView.
 
-**Retomar cuando:** dominio, repositorios y contratos de exportación (F-001) estén maduros y la Etapa 2 (Obsidian) haya validado comunidad.
+**En esta fase:** setup del entorno Android (spec §Entorno), init/drain de
+anotaciones en el host mobile, vistas de anotaciones y marcadores en la
+biblioteca, y validación en emulador (riesgos de la spec).
 
-**Pruebas obligatorias:** type-check/lint de `@clio-reader/mobile`, smoke en emulador, apertura de cada formato, persistencia tras reinicio.
+**Retomar después:** i18n, paletas, export/import de anotaciones, feedback y
+settings en mobile; resto de Etapa 3 cuando aplique.
 
-**Salida:** importar/abrir/leer/reanudar en Android con los mismos datos de dominio.
+**Pruebas obligatorias:** type-check/lint de `@clio-reader/mobile`, smoke en emulador, apertura de cada formato, persistencia tras reinicio, CRUD de notas/resaltados/marcadores.
+
+**Salida:** importar/abrir/leer/reanudar/anotar/marcar en Android con los mismos datos de dominio.
 
 ### Fase 10 — UX, accesibilidad y rendimiento
 

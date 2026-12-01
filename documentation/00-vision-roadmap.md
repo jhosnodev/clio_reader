@@ -95,7 +95,8 @@ dispositivos móviles.
 - React Native (base ya construida en la Fase 9).
 - SQLite local / JSON portable.
 - Reutilización del Knowledge Core.
-- Lectura y anotaciones.
+- Lectura y anotaciones (**alcance Etapa 3: notas, resaltados y marcadores**,
+  ver [`features/14-lector-mobile-android.md`](features/14-lector-mobile-android.md)).
 - Importación/exportación.
 - Sincronización futura, solo cuando esté justificada.
 
@@ -159,8 +160,8 @@ secuencia es:
 
 | Fuente                       | Contenido                                                       |
 | ---------------------------- | --------------------------------------------------------------- |
-| `05-plan-implementacion.md`  | Fase 9 (base construida, ⏸️ diferida)                           |
-| `features/14`, `features/15` | Specs y guía de testing Android                                 |
+| `05-plan-implementacion.md`  | Fase 9 (base construida, 🔨 en curso)                           |
+| `features/14`, `features/15` | Specs (reporte + plan Etapa 3) y guía de testing Android        |
 | `04-features-futuros.md`     | F-004 (otras plataformas: iOS tras Android)                     |
 | **Criterio de salida**       | Continuidad de lectura y anotaciones sin sacrificar local-first |
 

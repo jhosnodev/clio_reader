@@ -4,6 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import type { Book, Rank } from '@clio-reader/domain';
 import { BookCard } from '../components/BookCard';
 
+type LibraryTab = 'library' | 'notes' | 'bookmarks';
+
 interface LibraryScreenProps {
   books: readonly Book[];
   progressByBook: Readonly<Record<string, number>>;
@@ -12,6 +14,8 @@ interface LibraryScreenProps {
   onImportBook: () => void;
   onRemoveBook: (book: Book) => void;
   onSaveRank: (book: Book, rank: Rank) => void;
+  tab: LibraryTab;
+  onTabChange: (tab: LibraryTab) => void;
 }
 
 export function LibraryScreen({
@@ -22,6 +26,8 @@ export function LibraryScreen({
   onImportBook,
   onRemoveBook,
   onSaveRank,
+  tab,
+  onTabChange,
 }: LibraryScreenProps): JSX.Element {
   const confirmRemove = (book: Book): void => {
     Alert.alert('Eliminar libro', `¿Eliminar "${book.title}" de tu biblioteca?`, [
@@ -80,6 +86,21 @@ export function LibraryScreen({
             )}
           />
         )}
+      </View>
+      <View style={styles.tabs}>
+        {[
+          { id: 'library' as LibraryTab, label: 'Biblioteca' },
+          { id: 'notes' as LibraryTab, label: 'Notas' },
+          { id: 'bookmarks' as LibraryTab, label: 'Marcadores' },
+        ].map((t) => (
+          <TouchableOpacity
+            key={t.id}
+            style={[styles.tab, tab === t.id && styles.tabActive]}
+            onPress={() => onTabChange(t.id)}
+          >
+            <Text style={[styles.tabText, tab === t.id && styles.tabTextActive]}>{t.label}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
     </View>
   );
@@ -154,5 +175,29 @@ const styles = StyleSheet.create({
   },
   row: {
     justifyContent: 'space-between',
+  },
+  tabs: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: '#332f47',
+    backgroundColor: '#16141f',
+    paddingBottom: 24,
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  tabActive: {
+    borderTopWidth: 2,
+    borderTopColor: '#c9a24b',
+  },
+  tabText: {
+    fontSize: 13,
+    color: '#6a657a',
+  },
+  tabTextActive: {
+    color: '#c9a24b',
+    fontWeight: '600',
   },
 });

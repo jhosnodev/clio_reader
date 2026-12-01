@@ -18,6 +18,9 @@ import {
   createHighlightManaged,
   listHighlightsManaged,
   removeHighlightManaged,
+  createBookmarkManaged,
+  listBookmarksManaged,
+  removeBookmarkManaged,
 } from '@clio-reader/annotations';
 import type { FeedbackDocumentFormat, ReaderLocator, ReaderPreferences } from '@clio-reader/domain';
 import { createDefaultPreferences } from '@clio-reader/domain';
@@ -192,14 +195,21 @@ export function ReaderView({
   useEffect(() => {
     handleFinishLoadRef.current = async (): Promise<void> => {
       try {
-        const [preferences, fileData, existingNotes, existingHighlights, savedProgress] =
-          await Promise.all([
-            loadPreferences(),
-            bridge.readFile(sourceUri),
-            listNotesManaged(repository, bookId).catch(() => []),
-            listHighlightsManaged(repository, bookId).catch(() => []),
-            loadProgress(),
-          ]);
+        const [
+          preferences,
+          fileData,
+          existingNotes,
+          existingHighlights,
+          existingBookmarks,
+          savedProgress,
+        ] = await Promise.all([
+          loadPreferences(),
+          bridge.readFile(sourceUri),
+          listNotesManaged(repository, bookId).catch(() => []),
+          listHighlightsManaged(repository, bookId).catch(() => []),
+          listBookmarksManaged(repository, bookId).catch(() => []),
+          loadProgress(),
+        ]);
 
         if (!fileData || fileData.byteLength === 0) {
           console.error('[reader] archivo leído está vacío o es inválido');
@@ -227,6 +237,13 @@ export function ReaderView({
           ...(h.selectedText !== undefined ? { selectedText: h.selectedText } : {}),
         }));
 
+        const bookmarksData = existingBookmarks.map((b) => ({
+          id: b.id,
+          locator: JSON.stringify(b.locator),
+          ...(b.label !== undefined ? { label: b.label } : {}),
+          createdAt: b.createdAt,
+        }));
+
         const initData = {
           locale,
           preferences,
@@ -241,6 +258,7 @@ export function ReaderView({
           },
           notes: notesData,
           highlights: highlightsData,
+          bookmarks: bookmarksData,
         };
         const initCode = `window.__initFromHost(${JSON.stringify(initData)})`;
 
@@ -345,6 +363,23 @@ export function ReaderView({
     [repository, bookId],
   );
 
+  /* ----- Helper: empujar marcadores actualizados al webview ----- */
+  const pushBookmarksToWebview = useCallback(
+    async (wv: { executeJavaScript: (code: string) => Promise<unknown> }): Promise<void> => {
+      const bookmarks = await listBookmarksManaged(repository, bookId).catch(() => []);
+      const bookmarksData = bookmarks.map((b) => ({
+        id: b.id,
+        locator: JSON.stringify(b.locator),
+        ...(b.label !== undefined ? { label: b.label } : {}),
+        createdAt: b.createdAt,
+      }));
+      await wv.executeJavaScript(
+        `window.__updateBookmarks && window.__updateBookmarks(${JSON.stringify(bookmarksData)})`,
+      );
+    },
+    [repository, bookId],
+  );
+
   type NoteQueueItem = {
     readonly key: string;
     readonly body: string;
@@ -357,6 +392,11 @@ export function ReaderView({
     readonly color: string;
     readonly locator: string;
     readonly selectedText?: string;
+  };
+  type BookmarkQueueItem = {
+    readonly key: string;
+    readonly locator: string;
+    readonly label?: string;
   };
 
   /* ----- Drenar cola de notas + borrados pendientes del webview ----- */
@@ -468,6 +508,47 @@ export function ReaderView({
           }
           await pushHighlightsToWebview(wv);
         }
+
+        // Borrados de marcadores
+        const pendingBookmarkDeletes = (await wv.executeJavaScript(
+          'window.__pendingBookmarkDeletes',
+        )) as string[] | null | undefined;
+        if (pendingBookmarkDeletes && pendingBookmarkDeletes.length > 0) {
+          for (const bookmarkId of pendingBookmarkDeletes) {
+            try {
+              await removeBookmarkManaged(repository, bookmarkId, bookId);
+            } catch (err) {
+              console.error('[reader] error eliminando marcador:', err);
+            }
+          }
+          await wv.executeJavaScript('window.__pendingBookmarkDeletes = []');
+          await pushBookmarksToWebview(wv);
+        }
+
+        // Marcadores en cola
+        const bookmarkQueue = (await wv.executeJavaScript('window.__pendingBookmarks')) as
+          BookmarkQueueItem[] | null | undefined;
+        if (bookmarkQueue && bookmarkQueue.length > 0) {
+          for (const item of bookmarkQueue) {
+            try {
+              const locator = JSON.parse(item.locator);
+              await createBookmarkManaged(repository, bookId, locator, {
+                ...(item.label !== undefined ? { label: item.label } : {}),
+              });
+              await wv.executeJavaScript('window.__bookmarkSaved && window.__bookmarkSaved()');
+            } catch (err) {
+              const message = err instanceof Error ? err.message : t('reader.bookmarkSaveFailed');
+              console.error('[reader] error guardando marcador:', err);
+              await wv.executeJavaScript(
+                `window.__bookmarkError && window.__bookmarkError(${JSON.stringify(message)})`,
+              );
+            }
+            await wv.executeJavaScript(
+              `window.__pendingBookmarks = (window.__pendingBookmarks ?? []).filter((b) => b.key !== ${JSON.stringify(item.key)})`,
+            );
+          }
+          await pushBookmarksToWebview(wv);
+        }
       } catch {
         // Ignorar errores transitorios del poll
       }
@@ -478,7 +559,7 @@ export function ReaderView({
       drainPromiseRef.current = null;
     });
     return run;
-  }, [repository, bookId, pushNotesToWebview, pushHighlightsToWebview, t]);
+  }, [repository, bookId, pushNotesToWebview, pushHighlightsToWebview, pushBookmarksToWebview, t]);
 
   /* ----- Polling: drenar cola de notas pendientes del webview ----- */
   useEffect(() => {

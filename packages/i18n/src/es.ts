@@ -138,6 +138,7 @@ export const es: Record<MessageKey, string> = {
   'reader.noteSaveFailed': 'No se pudo guardar la nota',
   'reader.noteUpdateFailed': 'No se pudo actualizar la nota',
   'reader.highlightSaveFailed': 'No se pudo guardar el resaltado',
+  'reader.bookmarkSaveFailed': 'No se pudo guardar el marcador',
 
   'reader.documentTitle': 'Lector — Clio',
   'reader.back': 'Volver a la biblioteca',

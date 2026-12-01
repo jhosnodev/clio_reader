@@ -20,7 +20,7 @@ import {
   type ReaderLocator,
   type TextAnchor,
 } from '@clio-reader/domain';
-import { highlightRegistryName } from '@clio-reader/annotations';
+import { highlightRegistryName, locatorsEqual } from '@clio-reader/annotations';
 import { EpubReaderAdapter } from '@clio-reader/reader-epub';
 import { PdfReaderAdapter } from '@clio-reader/reader-pdf';
 import { CbzReaderAdapter } from '@clio-reader/reader-cbz';
@@ -645,6 +645,7 @@ async function syncLocator(): Promise<void> {
   renderNotesList(currentNotes);
   refreshNoteHighlights();
   refreshHighlightHighlights();
+  refreshBookmarkButton();
 }
 
 /** Añade la posición vertical al locator cuando el formato es reflowable. */
@@ -668,6 +669,7 @@ function scheduleLocatorRefresh(): void {
 async function refreshLocatorPosition(): Promise<void> {
   if (!currentReaderDoc?.capabilities.reflowable) return;
   currentLocator = JSON.stringify(composeCurrentLocator(await currentReaderDoc.getLocator()));
+  refreshBookmarkButton();
 }
 
 async function navigateChapter(
@@ -1150,15 +1152,74 @@ function showToast(message: string): void {
    Bookmark
    ========================================================================== */
 
+function makeQueueKey(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function parseCurrentLocator(): ReaderLocator | null {
+  return parseLocator(currentLocator);
+}
+
+function findBookmarkAtCurrentPosition(): ReaderBookmarkView | null {
+  const current = parseCurrentLocator();
+  if (!current) return null;
+  return (
+    currentBookmarks.find((b) => {
+      const loc = parseLocator(b.locator);
+      if (!loc) return false;
+      return locatorsEqual(loc, current) || isSameDocumentPosition(loc, current);
+    }) ?? null
+  );
+}
+
+function refreshBookmarkButton(): void {
+  const markBtn = document.getElementById('r-mark');
+  if (!markBtn) return;
+  markBtn.classList.toggle('on', findBookmarkAtCurrentPosition() !== null);
+}
+
+function enqueueBookmark(payload: { locator: string; label?: string }): void {
+  const queue = window.__pendingBookmarks ?? [];
+  if (!window.__pendingBookmarks) window.__pendingBookmarks = queue;
+  queue.push({
+    key: makeQueueKey(),
+    locator: payload.locator,
+    ...(payload.label !== undefined ? { label: payload.label } : {}),
+  });
+}
+
+function enqueueBookmarkDelete(bookmarkId: string): void {
+  const queue = window.__pendingBookmarkDeletes ?? [];
+  if (!window.__pendingBookmarkDeletes) window.__pendingBookmarkDeletes = queue;
+  if (!queue.includes(bookmarkId)) queue.push(bookmarkId);
+}
+
 function setupBookmark(): void {
   const markBtn = document.getElementById('r-mark');
-  if (markBtn) {
-    markBtn.addEventListener('click', () => {
-      markBtn.classList.toggle('on');
-      const isOn = markBtn.classList.contains('on');
-      showToast(isOn ? t('reader.bookmark.added') : t('reader.bookmark.removed'));
-    });
-  }
+  if (!markBtn) return;
+
+  markBtn.addEventListener('click', () => {
+    const existing = findBookmarkAtCurrentPosition();
+    if (existing) {
+      enqueueBookmarkDelete(existing.id);
+      currentBookmarks = currentBookmarks.filter((b) => b.id !== existing.id);
+      markBtn.classList.remove('on');
+      showToast(t('reader.bookmark.removed'));
+      return;
+    }
+    if (!currentLocator) return;
+    enqueueBookmark({ locator: currentLocator });
+    const optimistic: ReaderBookmarkView = {
+      id: `local-${makeQueueKey()}`,
+      locator: currentLocator,
+      createdAt: Date.now(),
+    };
+    currentBookmarks = [...currentBookmarks, optimistic];
+    markBtn.classList.add('on');
+    showToast(t('reader.bookmark.added'));
+  });
+
+  refreshBookmarkButton();
 }
 
 /* ==========================================================================
@@ -1211,6 +1272,7 @@ let currentReaderDoc: ReaderDocument | null = null;
 let currentPreferences: ReaderPreferences = DEFAULT_PREFERENCES;
 let currentNotes: readonly ReaderNoteView[] = [];
 let currentHighlights: readonly ReaderHighlightView[] = [];
+let currentBookmarks: readonly ReaderBookmarkView[] = [];
 let currentLocator: string = '';
 let editingNoteId: string | null = null;
 let activeNoteId: string | null = null;
@@ -1230,6 +1292,7 @@ interface HostInitData {
   };
   readonly notes: readonly ReaderNoteView[];
   readonly highlights: readonly ReaderHighlightView[];
+  readonly bookmarks?: readonly ReaderBookmarkView[];
 }
 
 interface ReaderNoteView {
@@ -1245,6 +1308,13 @@ interface ReaderHighlightView {
   readonly color: string;
   readonly locator: string;
   readonly selectedText?: string;
+}
+
+interface ReaderBookmarkView {
+  readonly id: string;
+  readonly locator: string;
+  readonly label?: string;
+  readonly createdAt?: number;
 }
 
 interface PendingNoteItem {
@@ -1267,6 +1337,12 @@ interface PendingHighlightItem {
   readonly selectedText?: string;
 }
 
+interface PendingBookmarkItem {
+  readonly key: string;
+  readonly locator: string;
+  readonly label?: string;
+}
+
 declare global {
   interface Window {
     __pendingNotes?: PendingNoteItem[];
@@ -1274,12 +1350,17 @@ declare global {
     __pendingNoteDelete?: string | null;
     __pendingHighlights?: PendingHighlightItem[];
     __pendingHighlightDeletes?: string[];
+    __pendingBookmarks?: PendingBookmarkItem[];
+    __pendingBookmarkDeletes?: string[];
     __updateNotes?: (notes: readonly ReaderNoteView[]) => void;
     __updateHighlights?: (highlights: readonly ReaderHighlightView[]) => void;
+    __updateBookmarks?: (bookmarks: readonly ReaderBookmarkView[]) => void;
     __noteSaved?: () => void;
     __noteError?: (message: string) => void;
     __highlightSaved?: () => void;
     __highlightError?: (message: string) => void;
+    __bookmarkSaved?: () => void;
+    __bookmarkError?: (message: string) => void;
     __goToChapter?: (idx: number, restoreRatio?: number, locatorJson?: string) => Promise<void>;
     __goToPage?: (page: number) => Promise<void>;
     __getCurrentLocator?: () => string | undefined;
@@ -1843,6 +1924,7 @@ function showSelectionWidget(): void {
     return;
   }
 
+  widget.hidden = false;
   const bounds = widget.getBoundingClientRect();
   const gap = 10;
   const left = clampWidget(
@@ -1850,11 +1932,22 @@ function showSelectionWidget(): void {
     gap,
     Math.max(gap, window.innerWidth - bounds.width - gap),
   );
-  let top = rect.top - bounds.height - gap;
-  if (top < gap) top = rect.bottom + gap;
+  // En Android la toolbar nativa de selección aparece sobre el texto y taparía
+  // el widget; se posiciona debajo de la selección (los tiradores quedan encima
+  // del borde superior). Fuera de Android se mantiene arriba.
+  const preferBelow = /Android/i.test(navigator.userAgent);
+  let top: number;
+  if (preferBelow) {
+    top = rect.bottom + gap;
+    if (top + bounds.height > window.innerHeight - gap) {
+      top = rect.top - bounds.height - gap;
+    }
+  } else {
+    top = rect.top - bounds.height - gap;
+    if (top < gap) top = rect.bottom + gap;
+  }
   widget.style.left = `${left}px`;
   widget.style.top = `${top}px`;
-  widget.hidden = false;
 }
 
 function enqueueHighlight(payload: {
@@ -2076,6 +2169,7 @@ async function main(): Promise<void> {
         currentPreferences = data.preferences;
         currentNotes = data.notes ?? [];
         currentHighlights = data.highlights ?? [];
+        currentBookmarks = data.bookmarks ?? [];
         currentReaderDoc = await loadDocument(uri, format, bytes);
 
         const readerEl = document.getElementById('reader');
@@ -2107,6 +2201,7 @@ async function main(): Promise<void> {
         setupNoteSelection();
         setupSelectionWidget();
         setupNotes();
+        refreshBookmarkButton();
       } catch (error) {
         const message = error instanceof Error ? error.message : t('reader.error.open');
         setUIState({ type: 'error', message });
@@ -2137,6 +2232,12 @@ async function main(): Promise<void> {
       currentHighlights = highlights;
       refreshHighlightHighlights();
       renderNotesList(currentNotes);
+    };
+
+    /* --- Bookmarks update from host --- */
+    window.__updateBookmarks = (bookmarks: readonly ReaderBookmarkView[]) => {
+      currentBookmarks = bookmarks;
+      refreshBookmarkButton();
     };
 
     /* --- Rank update from host --- */
@@ -2181,6 +2282,15 @@ async function main(): Promise<void> {
     };
     window.__highlightError = (message: string) => {
       showToast(message);
+    };
+
+    /* --- Bookmarks save/error feedback from host --- */
+    window.__bookmarkSaved = () => {
+      /* El toast de éxito ya se muestra al encolar; solo errores llegan aquí. */
+    };
+    window.__bookmarkError = (message: string) => {
+      showToast(message);
+      refreshBookmarkButton();
     };
 
     /* --- Go to chapter by index + position within it (for initial locator from host) --- */

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, SafeAreaView, StyleSheet } from 'react-native';
+import { StyleSheet, Alert, SafeAreaView } from 'react-native';
 import type { Book, Rank } from '@clio-reader/domain';
 import { listBooks, removeBook, type LibraryRepository } from '@clio-reader/library';
 import { LibraryScreen } from './src/screens/LibraryScreen';
+import { NotesScreen } from './src/screens/NotesScreen';
 import { ReaderScreen } from './src/screens/ReaderScreen';
 import { useAppLifecycle } from './src/bridges/lifecycle';
 import { createMobileBridge } from './src/bridges/mobile-bridge';
@@ -12,10 +13,13 @@ import { importFileToLibrary } from './src/library/import-book';
 const repository: LibraryRepository = createRepository();
 const bridge = createMobileBridge();
 
+type LibraryTab = 'library' | 'notes' | 'bookmarks';
+
 export default function App(): JSX.Element {
   const [books, setBooks] = useState<readonly Book[]>([]);
   const [progressByBook, setProgressByBook] = useState<Record<string, number>>({});
-  const [openBook, setOpenBook] = useState<Book | null>(null);
+  const [openBook, setOpenBook] = useState<{ book: Book; initialLocator?: string } | null>(null);
+  const [tab, setTab] = useState<LibraryTab>('library');
   const [importing, setImporting] = useState(false);
 
   const loadBooks = useCallback(async (): Promise<void> => {
@@ -25,7 +29,7 @@ export default function App(): JSX.Element {
       const progress = await repository.listAllProgress();
       const map: Record<string, number> = {};
       for (const item of progress) {
-        map[item.bookId] = Math.round(item.percent);
+        map[item.bookId] = Math.round(item.percent * 100);
       }
       setProgressByBook(map);
     } catch (err) {
@@ -64,7 +68,7 @@ export default function App(): JSX.Element {
     }
   }, [importing, loadBooks]);
 
-  const handleOpenBook = useCallback(async (book: Book): Promise<void> => {
+  const handleOpenBook = useCallback(async (book: Book, initialLocator?: string): Promise<void> => {
     try {
       await repository.upsertBook({
         ...book,
@@ -74,7 +78,7 @@ export default function App(): JSX.Element {
     } catch (err) {
       console.warn('[mobile] error marcando libro como abierto:', err);
     }
-    setOpenBook(book);
+    setOpenBook({ book, ...(initialLocator ? { initialLocator } : {}) });
   }, []);
 
   const handleCloseBook = useCallback((): void => {
@@ -113,13 +117,14 @@ export default function App(): JSX.Element {
     return (
       <SafeAreaView style={styles.container}>
         <ReaderScreen
-          bookId={openBook.id}
-          fileUri={openBook.uri}
-          format={openBook.format}
-          title={openBook.title}
-          author={openBook.author}
-          coverImage={openBook.coverImage}
-          rank={openBook.rank}
+          bookId={openBook.book.id}
+          fileUri={openBook.book.uri}
+          format={openBook.book.format}
+          title={openBook.book.title}
+          author={openBook.book.author}
+          coverImage={openBook.book.coverImage}
+          rank={openBook.book.rank}
+          {...(openBook.initialLocator ? { initialLocator: openBook.initialLocator } : {})}
           bridge={bridge}
           repository={repository}
           onClose={handleCloseBook}
@@ -130,15 +135,27 @@ export default function App(): JSX.Element {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LibraryScreen
-        books={books}
-        progressByBook={progressByBook}
-        importing={importing}
-        onOpenBook={handleOpenBook}
-        onImportBook={handleImportBook}
-        onRemoveBook={handleRemoveBook}
-        onSaveRank={handleSaveRank}
-      />
+      {tab === 'library' ? (
+        <LibraryScreen
+          books={books}
+          progressByBook={progressByBook}
+          importing={importing}
+          onOpenBook={(book) => void handleOpenBook(book)}
+          onImportBook={handleImportBook}
+          onRemoveBook={(book) => void handleRemoveBook(book)}
+          onSaveRank={(book, rank) => void handleSaveRank(book, rank)}
+          tab={tab}
+          onTabChange={setTab}
+        />
+      ) : (
+        <NotesScreen
+          books={books}
+          repository={repository}
+          tab={tab}
+          onTabChange={setTab}
+          onOpenBook={(book, locator) => void handleOpenBook(book, locator)}
+        />
+      )}
     </SafeAreaView>
   );
 }
