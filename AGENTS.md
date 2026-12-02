@@ -771,9 +771,13 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
 - [x] Paletas mobile: `@clio-reader/themes` compartido (datos + `buildPaletteCss`),
       selector `PalettePicker` en cabecera, persistencia en `userSettings.paletteId`
       e inyección `__applyPalette` al reader (chrome RN fijo oscuro)
+- [x] Export/import anotaciones mobile: menú de largo-press en la tarjeta →
+      `ExportAnnotationsModal`; export vía caché + `expo-sharing` (share sheet
+      con archivo `.md`), import vía document picker con fallback de libro igual
+      que desktop (`annotations-transfer.ts`)
 - [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
       (ver riesgos en la spec; worker PDF ya validado ✅)
-- [ ] Retomar resto de Etapa 3 (export, feedback) cuando aplique
+- [ ] Retomar resto de Etapa 3 (feedback) cuando aplique
 
 ### Clio Feedback Core (Fase 10)
 

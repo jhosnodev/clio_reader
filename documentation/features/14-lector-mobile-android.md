@@ -34,7 +34,7 @@ Features de `apps/desktop` al cierre del plan móvil:
 | **P1**    | Notas + resaltados: init real + drain de colas + vista de anotaciones en biblioteca | `ReaderScreen` + pantallas |
 | **P1**    | Marcadores: init + drain + vista de marcadores (CRUD compartido con desktop)        | reader compartido + hosts  |
 | **P2**    | Búsqueda de libros + colección (hoy solo FlatList simple)                           | `LibraryScreen`            |
-| **P3**    | Export/import anotaciones, feedback, settings de app                                | Pantallas nuevas           |
+| **P3**    | Feedback, settings de app                                                           | Pantallas nuevas           |
 
 ## Arquitectura
 
@@ -114,12 +114,17 @@ Incluido:
   borrar, y vista de anotaciones en la biblioteca (listar, borrar, abrir en posición).
 - **Marcadores**: CRUD de punta a punta (botón `#r-mark` del reader, colas,
   drain en ambos hosts, vista de marcadores en la biblioteca desktop y mobile).
+- **Export/import de anotaciones Markdown** por libro: menú de pulsación larga
+  sobre la tarjeta → `ExportAnnotationsModal` (espejo de `NotesExportDialog`);
+  export escribe el `.md` en caché y lo comparte con `expo-sharing` (share sheet
+  con archivo real), import usa el document picker (`readFileText`) y resuelve
+  el libro destino con la misma lógica de fallback que desktop (meta → hash →
+  seleccionado). Nota: `expo-sharing` añade un módulo nativo → requiere rebuild
+  (`expo run:android`).
 
 Fuera del alcance actual (mobile):
 
 - Preferencias por libro en UI, búsqueda de libros, settings de app.
-- Export/import de anotaciones Markdown (el contrato de paquetes ya lo permite;
-  pendiente de UI en mobile).
 - Feedback en mobile.
 
 ## Entorno Android (estado de la PC de desarrollo)
@@ -199,7 +204,12 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       en la cabecera de `LibraryScreen`, persistencia en `UserSettings.paletteId`
       e inyección `window.__applyPalette` en el init de `ReaderScreen`.
       El chrome RN permanece oscuro (sin dark/light en la UI nativa).
-- [ ] Resto de Etapa 3 (export, feedback).
+- [x] Export/import anotaciones: largo-press en la tarjeta → menú
+      (Exportar/Importar · Eliminar · Cancelar), `ExportAnnotationsModal`,
+      `annotations-transfer.ts` (`buildAnnotationsMarkdown`,
+      `shareAnnotationsMarkdown` con `expo-sharing`, `importAnnotationsMarkdown`
+      con fallback de libro), bridge `readFileText` y dep `expo-sharing`.
+- [ ] Resto de Etapa 3 (feedback).
 
 ## Riesgos validados en dispositivo
 
@@ -230,7 +240,13 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       Marcadores → borrar con confirmación → persiste force-stop.
 - [x] Vista de anotaciones: listar ✅, borrar ✅, abrir libro en la posición
       exacta ✅ (locator de la página == locator de la nota).
-- [x] Eliminar libro → anotaciones, marcadores y progreso en cascada ✅.
+- [x] Eliminar libro → anotaciones, marcadores y progreso en cascada ✅ (ahora
+      en 2 pasos: largo-press → menú → confirmar).
+- [x] Export/import de anotaciones: largo-press → menú → Export MD abre el share
+      sheet con `Alice's-Adventures-in-Wonderland-anotaciones.md` → cancelar
+      cierra limpio; Import MD → picker (`anotaciones-test.md`) → aviso
+      "Importada 1 anotación en este libro." → nota visible en `NotesScreen` y
+      persistida en state → eliminar libro la borra en cascada.
 - [x] Editar/borrar nota en desktop (CDP sobre Electron: crear anclado a
       selección real → editar → borrar; ver fix del borrado en el plan).
 - [x] 6 colores de resaltado (los 6 del palette creados por el flujo real:

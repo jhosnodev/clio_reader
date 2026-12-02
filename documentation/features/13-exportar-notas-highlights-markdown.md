@@ -6,7 +6,7 @@
 | **Autor**                         | Manus AI                                             |
 | **Fecha de creación**             | 13 de octubre de 2026                                |
 | **Fecha de última actualización** | 7 de noviembre de 2026                               |
-| **Estado**                        | ✅ Implementada (paquete + UI desktop)               |
+| **Estado**                        | ✅ Implementada (paquete + UI desktop y mobile)      |
 | **Versión del documento**         | 1.0.0                                                |
 
 ## Objetivo

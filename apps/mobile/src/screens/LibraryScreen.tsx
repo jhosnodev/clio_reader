@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import type { Book, Rank } from '@clio-reader/domain';
 import type { Locale } from '@clio-reader/i18n';
 import { BookCard } from '../components/BookCard';
+import { ExportAnnotationsModal } from '../components/ExportAnnotationsModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
 import { PalettePicker } from '../components/PalettePicker';
 import { useT } from '../i18n';
@@ -16,6 +17,8 @@ interface LibraryScreenProps {
   onImportBook: () => void;
   onRemoveBook: (book: Book) => void;
   onSaveRank: (book: Book, rank: Rank) => void;
+  onExportAnnotations: (book: Book) => Promise<void>;
+  onImportAnnotations: (book: Book) => Promise<void>;
   tab: LibraryTab;
   onTabChange: (tab: LibraryTab) => void;
   onLocaleChange: (locale: Locale) => void;
@@ -31,6 +34,8 @@ export function LibraryScreen({
   onImportBook,
   onRemoveBook,
   onSaveRank,
+  onExportAnnotations,
+  onImportAnnotations,
   tab,
   onTabChange,
   onLocaleChange,
@@ -38,12 +43,44 @@ export function LibraryScreen({
   onPaletteChange,
 }: LibraryScreenProps): JSX.Element {
   const { t, locale } = useT();
+  const [exportBook, setExportBook] = useState<Book | null>(null);
+  const [exportBusy, setExportBusy] = useState<'export' | 'import' | null>(null);
 
   const confirmRemove = (book: Book): void => {
     Alert.alert(t('library.deleteBookTitle'), t('app.deleteBookConfirm', { title: book.title }), [
       { text: t('app.cancel'), style: 'cancel' },
       { text: t('app.delete'), style: 'destructive', onPress: () => onRemoveBook(book) },
     ]);
+  };
+
+  const openBookMenu = (book: Book): void => {
+    Alert.alert(book.title, undefined, [
+      { text: t('app.cancel'), style: 'cancel' },
+      { text: t('export.title'), onPress: () => setExportBook(book) },
+      { text: t('app.delete'), style: 'destructive', onPress: () => confirmRemove(book) },
+    ]);
+  };
+
+  const handleExport = async (): Promise<void> => {
+    if (!exportBook) return;
+    try {
+      setExportBusy('export');
+      await onExportAnnotations(exportBook);
+    } finally {
+      setExportBusy(null);
+      setExportBook(null);
+    }
+  };
+
+  const handleImport = async (): Promise<void> => {
+    if (!exportBook) return;
+    try {
+      setExportBusy('import');
+      await onImportAnnotations(exportBook);
+    } finally {
+      setExportBusy(null);
+      setExportBook(null);
+    }
   };
 
   return (
@@ -101,7 +138,7 @@ export function LibraryScreen({
                 coverImage={item.coverImage}
                 progressPercent={progressByBook[item.id]}
                 onPress={() => onOpenBook(item)}
-                onLongPress={() => confirmRemove(item)}
+                onLongPress={() => openBookMenu(item)}
                 onSaveRank={(rank) => onSaveRank(item, rank)}
               />
             )}
@@ -109,6 +146,15 @@ export function LibraryScreen({
         )}
       </View>
       <LibraryTabs tab={tab} onTabChange={onTabChange} />
+      <ExportAnnotationsModal
+        book={exportBook}
+        busy={exportBusy}
+        onExport={() => void handleExport()}
+        onImport={() => void handleImport()}
+        onClose={() => {
+          if (exportBusy === null) setExportBook(null);
+        }}
+      />
     </View>
   );
 }

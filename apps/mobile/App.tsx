@@ -10,6 +10,11 @@ import { useAppLifecycle } from './src/bridges/lifecycle';
 import { createMobileBridge } from './src/bridges/mobile-bridge';
 import { createRepository } from './src/repository';
 import { importFileToLibrary } from './src/library/import-book';
+import {
+  buildAnnotationsMarkdown,
+  importAnnotationsMarkdown,
+  shareAnnotationsMarkdown,
+} from './src/library/annotations-transfer';
 import { bootstrapLocale, useT } from './src/i18n';
 import type { LibraryTab } from './src/components/LibraryTabs';
 
@@ -19,7 +24,7 @@ const bridge = createMobileBridge();
 bootstrapLocale();
 
 export default function App(): JSX.Element {
-  const { t } = useT();
+  const { t, tp } = useT();
   const [books, setBooks] = useState<readonly Book[]>([]);
   const [progressByBook, setProgressByBook] = useState<Record<string, number>>({});
   const [openBook, setOpenBook] = useState<{ book: Book; initialLocator?: string } | null>(null);
@@ -154,6 +159,51 @@ export default function App(): JSX.Element {
     [loadBooks],
   );
 
+  const handleExportAnnotations = useCallback(
+    async (book: Book): Promise<void> => {
+      try {
+        const markdown = await buildAnnotationsMarkdown(repository, book);
+        await shareAnnotationsMarkdown(markdown, book.title);
+      } catch (err) {
+        console.warn('[mobile] error exportando anotaciones:', err);
+        Alert.alert(t('export.title'), t('library.export.failed'));
+      }
+    },
+    [t],
+  );
+
+  const handleImportAnnotations = useCallback(
+    async (book: Book): Promise<void> => {
+      try {
+        const fileSource = await bridge.pickFile();
+        if (!fileSource) return;
+        const markdown = await bridge.readFileText(fileSource.uri);
+        const outcome = await importAnnotationsMarkdown(repository, books, book.id, markdown);
+        await loadBooks();
+        if (outcome.status === 'invalid') {
+          Alert.alert(t('library.import.invalidFile'));
+        } else if (outcome.status === 'empty') {
+          Alert.alert(t('library.import.emptyFile'));
+        } else if (outcome.status === 'wrongBook') {
+          Alert.alert(
+            tp('library.import.wrongBook', outcome.total, { title: outcome.targetTitle }),
+          );
+        } else if (outcome.status === 'otherBook') {
+          Alert.alert(
+            outcome.targetTitle,
+            tp('library.import.toOtherBook', outcome.total, { title: outcome.targetTitle }),
+          );
+        } else {
+          Alert.alert(tp('library.import.toThisBook', outcome.total));
+        }
+      } catch (err) {
+        console.warn('[mobile] error importando anotaciones:', err);
+        Alert.alert(t('library.import.failed'));
+      }
+    },
+    [books, loadBooks, t, tp],
+  );
+
   if (openBook) {
     return (
       <SafeAreaView style={styles.container}>
@@ -187,6 +237,8 @@ export default function App(): JSX.Element {
           onImportBook={handleImportBook}
           onRemoveBook={(book) => void handleRemoveBook(book)}
           onSaveRank={(book, rank) => void handleSaveRank(book, rank)}
+          onExportAnnotations={handleExportAnnotations}
+          onImportAnnotations={handleImportAnnotations}
           tab={tab}
           onTabChange={setTab}
           onLocaleChange={handleLocaleChange}
