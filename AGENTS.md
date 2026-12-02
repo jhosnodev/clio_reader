@@ -765,12 +765,14 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
       fixes: carrera read-modify-write en `LocalRepository` y marker
       `__VITE_PRELOAD__` del bundle del reader (PDF)
 - [x] i18n mobile EN/ES: dep `@clio-reader/i18n`, hook `useT`, toggle `ES/EN` en
-      la cabecera de `LibraryScreen` (persiste en `userSettings.locale`), tabs
+      la vista de Ajustes (persiste en `userSettings.locale`), tabs
       compartidos `LibraryTabs`, fechas con `formatDate`/`formatRelativeDate` y
       fallbacks Hermes (`Intl.RelativeTimeFormat`/`Intl.PluralRules`)
 - [x] Paletas mobile: `@clio-reader/themes` compartido (datos + `buildPaletteCss`),
-      selector `PalettePicker` en cabecera, persistencia en `userSettings.paletteId`
+      grid `PalettePicker` en la vista de Ajustes, persistencia en `userSettings.paletteId`
       e inyección `__applyPalette` al reader (chrome RN fijo oscuro)
+- [x] Vista de Ajustes mobile: icono ⚙ en el header de biblioteca →
+      `SettingsScreen` (Tema + Idioma, ← de vuelta); importar ahora es icono `+`
 - [x] Export/import anotaciones mobile: menú de largo-press en la tarjeta →
       `ExportAnnotationsModal`; export vía caché + `expo-sharing` (share sheet
       con archivo `.md`), import vía document picker con fallback de libro igual

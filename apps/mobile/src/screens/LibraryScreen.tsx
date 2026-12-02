@@ -6,7 +6,7 @@ import type { Locale } from '@clio-reader/i18n';
 import { BookCard } from '../components/BookCard';
 import { ExportAnnotationsModal } from '../components/ExportAnnotationsModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
-import { PalettePicker } from '../components/PalettePicker';
+import { SettingsScreen } from './SettingsScreen';
 import { useT } from '../i18n';
 
 interface LibraryScreenProps {
@@ -45,6 +45,7 @@ export function LibraryScreen({
   const { t, locale } = useT();
   const [exportBook, setExportBook] = useState<Book | null>(null);
   const [exportBusy, setExportBusy] = useState<'export' | 'import' | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const confirmRemove = (book: Book): void => {
     Alert.alert(t('library.deleteBookTitle'), t('app.deleteBookConfirm', { title: book.title }), [
@@ -83,6 +84,18 @@ export function LibraryScreen({
     }
   };
 
+  if (settingsOpen) {
+    return (
+      <SettingsScreen
+        paletteId={paletteId}
+        onPaletteChange={onPaletteChange}
+        locale={locale}
+        onLocaleChange={onLocaleChange}
+        onBack={() => setSettingsOpen(false)}
+      />
+    );
+  }
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
@@ -92,23 +105,22 @@ export function LibraryScreen({
           <Text style={styles.sub}>{t('library.tagline')}</Text>
         </View>
         <View style={styles.headerActions}>
-          <PalettePicker paletteId={paletteId} onSelect={onPaletteChange} />
           <TouchableOpacity
-            style={styles.localeButton}
-            onPress={() => onLocaleChange(locale === 'es' ? 'en' : 'es')}
-            accessibilityRole="button"
-            accessibilityLabel={t('library.rail.languageSelect')}
-          >
-            <Text style={styles.localeButtonText}>{locale.toUpperCase()}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.importButton, importing && styles.importButtonDisabled]}
+            style={[styles.iconButton, importing && styles.iconButtonDisabled]}
             onPress={onImportBook}
             disabled={importing}
+            accessibilityRole="button"
+            accessibilityLabel={t('library.import')}
           >
-            <Text style={styles.importButtonText}>
-              {importing ? t('library.importing') : t('library.import')}
-            </Text>
+            <Text style={styles.iconButtonGlyph}>+</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={() => setSettingsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t('settings.title')}
+          >
+            <Text style={styles.iconButtonGlyph}>⚙</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -180,18 +192,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  localeButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 10,
+  iconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#332f47',
     backgroundColor: '#221f33',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  localeButtonText: {
+  iconButtonDisabled: {
+    opacity: 0.5,
+  },
+  iconButtonGlyph: {
     color: '#c9a24b',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 22,
+    fontWeight: '600',
+    lineHeight: 24,
   },
   title: {
     fontSize: 24,
@@ -202,20 +220,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#8b8598',
     marginTop: 2,
-  },
-  importButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    backgroundColor: '#c9a24b',
-    borderRadius: 10,
-  },
-  importButtonDisabled: {
-    opacity: 0.6,
-  },
-  importButtonText: {
-    color: '#100f18',
-    fontSize: 14,
-    fontWeight: '600',
   },
   content: {
     flex: 1,

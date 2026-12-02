@@ -6,6 +6,11 @@ export const es: Record<MessageKey, string> = {
   'app.delete': 'Eliminar',
   'app.deleteBookConfirm': '¿Estás seguro de que quieres eliminar "{title}"?',
 
+  'settings.title': 'Ajustes',
+  'settings.back': 'Volver',
+  'settings.languageName.es': 'Español',
+  'settings.languageName.en': 'English',
+
   'library.title': 'Mi biblioteca',
   'library.deleteBookTitle': 'Eliminar libro',
   'library.deleteItemConfirm': '¿Eliminar {what}?',

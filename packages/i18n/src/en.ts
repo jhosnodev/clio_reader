@@ -4,6 +4,11 @@ export const en = {
   'app.delete': 'Delete',
   'app.deleteBookConfirm': 'Are you sure you want to delete "{title}"?',
 
+  'settings.title': 'Settings',
+  'settings.back': 'Back',
+  'settings.languageName.es': 'Español',
+  'settings.languageName.en': 'English',
+
   'library.title': 'My library',
   'library.deleteBookTitle': 'Delete book',
   'library.deleteItemConfirm': 'Delete {what}?',

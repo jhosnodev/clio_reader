@@ -194,16 +194,22 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       `deleteHighlightFromDrawer`.
 - [x] i18n mobile EN/ES: dep `@clio-reader/i18n` + hook `useT`
       (`apps/mobile/src/i18n.ts`), traducción de Library/Notes/BookCard/Reader/App,
-      toggle `ES/EN` en la cabecera (persiste en `userSettings.locale`), tabs
+      toggle `ES/EN` en la vista de Ajustes (persiste en `userSettings.locale`),
+      tabs
       compartidos `LibraryTabs`, fechas vía `formatDate`/`formatRelativeDate`, y
       fallbacks para Hermes (`Intl.RelativeTimeFormat`/`Intl.PluralRules` en
       `packages/i18n`, con tests). Locale del dispositivo como default y
       `getLocale()` en el init del reader.
 - [x] Paletas mobile: datos y `buildPaletteCss` en `packages/themes`
-      (`@clio-reader/themes` compartido con desktop), selector `PalettePicker`
-      en la cabecera de `LibraryScreen`, persistencia en `UserSettings.paletteId`
+      (`@clio-reader/themes` compartido con desktop), grid `PalettePicker`
+      en la vista de Ajustes, persistencia en `UserSettings.paletteId`
       e inyección `window.__applyPalette` en el init de `ReaderScreen`.
       El chrome RN permanece oscuro (sin dark/light en la UI nativa).
+- [x] Vista de Ajustes: icono ⚙ en el header de `LibraryScreen` →
+      `SettingsScreen` (flecha ← de vuelta, secciones Tema con el grid de
+      10 paletas e Idioma con el toggle `ES/EN` y el nombre natio del
+      idioma); el header queda con título + icono `+` (importar, antes botón
+      de texto) + ⚙. Keys nuevas `settings.title/back/languageName.*`.
 - [x] Export/import anotaciones: largo-press en la tarjeta → menú
       (Exportar/Importar · Eliminar · Cancelar), `ExportAnnotationsModal`,
       `annotations-transfer.ts` (`buildAnnotationsMarkdown`,
@@ -247,6 +253,9 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       cierra limpio; Import MD → picker (`anotaciones-test.md`) → aviso
       "Importada 1 anotación en este libro." → nota visible en `NotesScreen` y
       persistida en state → eliminar libro la borra en cascada.
+- [x] Vista de Ajustes: ⚙ abre `SettingsScreen` (grid Tema + Idioma), cambiar
+      paleta y `ES↔EN` refleja al instante y persiste tras force-stop; `+` en el
+      header abre el document picker; ← vuelve a la biblioteca.
 - [x] Editar/borrar nota en desktop (CDP sobre Electron: crear anclado a
       selección real → editar → borrar; ver fix del borrado en el plan).
 - [x] 6 colores de resaltado (los 6 del palette creados por el flujo real:
