@@ -106,13 +106,17 @@ export function LibraryScreen({
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity
-            style={[styles.iconButton, importing && styles.iconButtonDisabled]}
+            style={[
+              styles.iconButton,
+              styles.iconButtonPrimary,
+              importing && styles.iconButtonDisabled,
+            ]}
             onPress={onImportBook}
             disabled={importing}
             accessibilityRole="button"
             accessibilityLabel={t('library.import')}
           >
-            <Text style={styles.iconButtonGlyph}>+</Text>
+            <Text style={[styles.iconButtonGlyph, styles.iconButtonPrimaryGlyph]}>+</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconButton}
@@ -205,11 +209,23 @@ const styles = StyleSheet.create({
   iconButtonDisabled: {
     opacity: 0.5,
   },
+  iconButtonPrimary: {
+    backgroundColor: '#c9a24b',
+    borderColor: '#c9a24b',
+  },
   iconButtonGlyph: {
     color: '#c9a24b',
     fontSize: 22,
     fontWeight: '600',
     lineHeight: 24,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  iconButtonPrimaryGlyph: {
+    color: '#100f18',
+    fontSize: 26,
+    fontWeight: '700',
+    lineHeight: 28,
   },
   title: {
     fontSize: 24,

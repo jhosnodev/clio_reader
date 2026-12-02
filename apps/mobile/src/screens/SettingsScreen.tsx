@@ -93,6 +93,10 @@ const styles = StyleSheet.create({
     color: '#efe9dd',
     fontSize: 20,
     fontWeight: '600',
+    lineHeight: 24,
+    width: '100%',
+    textAlign: 'center',
+    includeFontPadding: false,
   },
   backPlaceholder: {
     width: 40,
