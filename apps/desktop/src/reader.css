@@ -134,6 +134,7 @@ button {
   border-bottom: 1px solid var(--chrome-line);
   background: color-mix(in srgb, var(--chrome-bg) 88%, transparent);
   backdrop-filter: blur(10px);
+  touch-action: none;
   z-index: 5;
   transition:
     transform 0.3s var(--ease),
@@ -205,6 +206,7 @@ button {
 .r-scroll {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: none;
   position: relative;
 }
 .r-scroll::-webkit-scrollbar {
@@ -308,6 +310,7 @@ button {
   border-top: 1px solid var(--chrome-line);
   background: color-mix(in srgb, var(--chrome-bg) 88%, transparent);
   backdrop-filter: blur(10px);
+  touch-action: none;
   transition:
     transform 0.3s var(--ease),
     opacity 0.3s var(--ease);
@@ -431,6 +434,7 @@ button {
   z-index: 6;
   opacity: 0;
   pointer-events: none;
+  touch-action: none;
   transition: 0.28s var(--ease);
 }
 .drawer-scrim.show {
@@ -463,6 +467,7 @@ button {
   gap: 10px;
   padding: 20px 22px 16px;
   border-bottom: 1px solid var(--chrome-line);
+  touch-action: none;
 }
 .drawer-head h3 {
   font-family: 'Fraunces', serif;
@@ -493,6 +498,7 @@ button {
 .drawer-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: none;
   padding: 18px 22px;
 }
 .drawer-body::-webkit-scrollbar {
@@ -897,6 +903,7 @@ button {
   background: var(--chrome-bg);
   border: 1px solid var(--chrome-line);
   border-radius: 12px;
+  touch-action: none;
   box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.55);
 }
 .sel-colors {
@@ -1146,6 +1153,7 @@ button {
   font-size: 14px;
   font-weight: 500;
   box-shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.7);
+  touch-action: none;
   z-index: 9;
   opacity: 0;
   pointer-events: none;

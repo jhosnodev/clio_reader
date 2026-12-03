@@ -223,6 +223,19 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
    presente, sin errores de worker. No hizo falta fake worker ni `baseUrl`.
    (El fallo real al abrir PDFs era el marker `__VITE_PRELOAD__`, ver plan.)
 
+2. **Pan del visual viewport (3 quejas de UX)** ✅ — gestos táctiles no
+   consumidos por un scroller (swipe horizontal sobre contenido/chrome, overscroll
+   vertical al final del capítulo) hacían pan del `visualViewport`
+   (`offsetLeft/Top ≠ 0`, `scale=1`) y quedaba pegado: la barra de progreso se
+   iba con la página, el contenido quedaba en blanco y el drawer se recortaba a
+   pocos píxeles. JS no puede resetearlo (`scrollTo`/`blur` no sirven); solo el
+   remount del WebView lo limpia. Fix CSS en `reader.css` (validado por CDP con
+   12 gestos): `overscroll-behavior: none` en `.r-scroll`/`.drawer-body`
+   (corta la cadena al llegar a bounds) + `touch-action: none` en las zonas
+   chrome (`.r-bar`, `.r-foot`, `.drawer-head`, `.drawer-scrim`, `.sel-widget`,
+   `.toast`). No usar `touch-action` en `.drawer` (anularía el scroll de
+   `.drawer-body` por intersección de ancestros).
+
 ## Riesgos pendientes de validar en dispositivo
 
 1. **Memoria**: `fileDataB64` + `JSON.stringify` duplican el tamaño del archivo;
