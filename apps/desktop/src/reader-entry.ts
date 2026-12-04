@@ -41,6 +41,16 @@ import { createSelectionGate } from './reader-selection-gate';
 import type { SelectionGate } from './reader-selection-gate';
 import { scrollRatio, scrollTopForRatio } from './reader-progress-bar';
 import {
+  classifyMove,
+  dragProgress,
+  effectiveDelta,
+  gestureVelocity,
+  isInEdgeZone,
+  resolveBackAction,
+  shouldCommit,
+  type DragMode,
+} from './reader-gestures';
+import {
   applyStaticTranslations,
   coerceLocale,
   detectLocale,
@@ -781,6 +791,7 @@ async function runKeyboardNavigation(
    ========================================================================== */
 
 let currentPanel: string | null = null;
+let lastPanel: { id: string; title: string } | null = null;
 
 function openDrawer(panelId: string, title: string, options?: { scrim?: boolean }): void {
   const scrim = document.getElementById('scrim');
@@ -791,6 +802,7 @@ function openDrawer(panelId: string, title: string, options?: { scrim?: boolean 
 
   if (drawerTitle) drawerTitle.textContent = title;
   currentPanel = panelId;
+  lastPanel = { id: panelId, title };
 
   document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
   const panel = document.getElementById(`panel-${panelId}`);
@@ -838,6 +850,143 @@ function setupDrawer(): void {
       };
       openDrawer(panelId, titles[panelId] ?? panelId);
     });
+  });
+
+  setupDrawerGestures();
+}
+
+interface DrawerDrag {
+  pointerId: number;
+  mode: DragMode;
+  startX: number;
+  startY: number;
+  startTs: number;
+  active: boolean;
+}
+
+let drawerDrag: DrawerDrag | null = null;
+let drawerGesturesBound = false;
+let lastEdgeStealAt = 0;
+
+/** Ancho de layout: window.innerWidth puede ser anómalo en el WebView Android. */
+function layoutWidth(): number {
+  return document.documentElement.clientWidth || window.innerWidth;
+}
+
+function startDrawerDrag(): void {
+  const drawer = document.getElementById('drawer');
+  if (drawer) drawer.style.transition = 'none';
+  hideSelectionWidget();
+}
+
+function applyDrawerDrag(mode: DragMode, dx: number): void {
+  const drawer = document.getElementById('drawer');
+  const scrim = document.getElementById('scrim');
+  if (!drawer) return;
+  const progress = dragProgress(effectiveDelta(dx, mode), layoutWidth());
+  const percent = mode === 'open' ? (1 - progress) * 100 : progress * 100;
+  drawer.style.transform = `translateX(${percent}%)`;
+  if (scrim && scrim.classList.contains('show')) {
+    scrim.style.opacity = String(mode === 'open' ? progress : 1 - progress);
+  }
+}
+
+function endDrawerDrag(mode: DragMode, commit: boolean): void {
+  const drawer = document.getElementById('drawer');
+  const scrim = document.getElementById('scrim');
+  if (drawer) drawer.style.transition = '';
+  if (scrim) scrim.style.opacity = '';
+  if (drawer) drawer.style.transform = '';
+
+  if (mode === 'open' && commit) {
+    openDrawer(lastPanel?.id ?? 'info', lastPanel?.title ?? t('reader.panel.info'));
+  }
+  if (mode === 'close' && commit) {
+    closeDrawer();
+  }
+}
+
+function setupDrawerGestures(): void {
+  const reader = document.getElementById('reader');
+  if (!reader || drawerGesturesBound) return;
+  drawerGesturesBound = true;
+
+  reader.addEventListener('pointerdown', (event) => {
+    if (drawerDrag) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const drawer = document.getElementById('drawer');
+    if (!drawer) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+
+    const target = event.target as HTMLElement | null;
+    const inDrawer = target?.closest('#drawer, #scrim') !== null;
+    const drawerOpen = drawer.classList.contains('show');
+
+    if (drawerOpen) {
+      if (!inDrawer) return;
+      drawerDrag = {
+        pointerId: event.pointerId,
+        mode: 'close',
+        startX: event.clientX,
+        startY: event.clientY,
+        startTs: performance.now(),
+        active: false,
+      };
+      return;
+    }
+    if (inDrawer) return;
+    if (!isInEdgeZone(event.clientX, layoutWidth())) return;
+    drawerDrag = {
+      pointerId: event.pointerId,
+      mode: 'open',
+      startX: event.clientX,
+      startY: event.clientY,
+      startTs: performance.now(),
+      active: false,
+    };
+  });
+
+  reader.addEventListener('pointermove', (event) => {
+    if (!drawerDrag || event.pointerId !== drawerDrag.pointerId) return;
+    const decision = classifyMove(
+      drawerDrag.startX,
+      drawerDrag.startY,
+      event.clientX,
+      event.clientY,
+    );
+    if (decision === 'undecided') return;
+    if (decision === 'vertical') {
+      drawerDrag = null;
+      return;
+    }
+    if (!drawerDrag.active) {
+      drawerDrag.active = true;
+      startDrawerDrag();
+    }
+    applyDrawerDrag(drawerDrag.mode, event.clientX - drawerDrag.startX);
+  });
+
+  const finish = (event: PointerEvent): void => {
+    if (!drawerDrag || event.pointerId !== drawerDrag.pointerId) return;
+    const drag = drawerDrag;
+    drawerDrag = null;
+    if (!drag.active) return;
+    const dx = event.clientX - drag.startX;
+    const elapsed = Math.max(1, performance.now() - drag.startTs);
+    const effective = effectiveDelta(dx, drag.mode);
+    const progress = dragProgress(effective, layoutWidth());
+    const velocity = gestureVelocity(effective, elapsed);
+    endDrawerDrag(drag.mode, shouldCommit(progress, velocity));
+  };
+
+  document.addEventListener('pointerup', finish);
+  document.addEventListener('pointercancel', (event) => {
+    if (!drawerDrag || event.pointerId !== drawerDrag.pointerId) return;
+    const drag = drawerDrag;
+    drawerDrag = null;
+    if (drag.mode === 'open') lastEdgeStealAt = performance.now();
+    if (drag.active) endDrawerDrag(drag.mode, false);
   });
 }
 
@@ -1237,6 +1386,32 @@ function setupBack(): void {
   }
 }
 
+/**
+ * Decide qué hace el back del sistema Android. RN (BackHandler) consume el
+ * evento y llama aquí vía injectJavaScript para no perder el estado de la
+ * activity.
+ */
+function handleSystemBack(): void {
+  const drawer = document.getElementById('drawer');
+  const action = resolveBackAction({
+    drawerOpen: drawer?.classList.contains('show') ?? false,
+    edgeStealAt: lastEdgeStealAt,
+    now: performance.now(),
+  });
+  lastEdgeStealAt = 0;
+  if (action === 'close-drawer') {
+    closeDrawer();
+    return;
+  }
+  if (action === 'open-drawer') {
+    openDrawer(lastPanel?.id ?? 'info', lastPanel?.title ?? t('reader.panel.info'));
+    return;
+  }
+  console.log(CLOSE_SENTINEL);
+}
+
+window.__clioHandleBack = handleSystemBack;
+
 /* ==========================================================================
    Carga de documento
    ========================================================================== */
@@ -1365,6 +1540,7 @@ declare global {
     __goToPage?: (page: number) => Promise<void>;
     __getCurrentLocator?: () => string | undefined;
     __updateRank?: (rank: number) => void;
+    __clioHandleBack?: () => void;
   }
 }
 

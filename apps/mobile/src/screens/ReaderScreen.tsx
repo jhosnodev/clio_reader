@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+  BackHandler,
+} from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent } from 'react-native-webview';
 import readerHtmlAsset from '../../assets/reader.html';
@@ -32,7 +39,7 @@ import {
 import type { MobileBridge } from '../bridges/mobile-bridge';
 import { getLocale, type MessageKey } from '@clio-reader/i18n';
 import { useT } from '../i18n';
-import { interpretMessage } from '../reader/host-messages';
+import { interpretMessage, CLOSE_SENTINEL } from '../reader/host-messages';
 import { resolveReaderHtmlUri } from '../reader/reader-asset';
 import {
   buildDrainCleanupScript,
@@ -424,6 +431,22 @@ export function ReaderScreen({
     const interval = setInterval(requestLocator, PROGRESS_POLL_MS);
     return () => clearInterval(interval);
   }, [readerUri, requestLocator]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (closingRef.current) return true;
+      const webView = webViewRef.current;
+      if (!webviewReadyRef.current || !webView) {
+        handleClose();
+        return true;
+      }
+      webView.injectJavaScript(
+        `if (window.__clioHandleBack) { window.__clioHandleBack(); } else { console.log(${JSON.stringify(CLOSE_SENTINEL)}); } true;`,
+      );
+      return true;
+    });
+    return () => subscription.remove();
+  }, [handleClose]);
 
   useEffect(() => {
     if (!readerUri) return;

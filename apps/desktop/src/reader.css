@@ -56,6 +56,9 @@ body {
   height: 100%;
   overflow: hidden;
 }
+html {
+  overflow-x: clip;
+}
 body {
   font-family: 'Hanken Grotesk', system-ui, sans-serif;
   background: var(--ink-950);
@@ -207,6 +210,7 @@ button {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: none;
+  touch-action: pan-y pinch-zoom;
   position: relative;
 }
 .r-scroll::-webkit-scrollbar {
@@ -456,6 +460,7 @@ button {
   transition: transform 0.32s var(--ease);
   display: flex;
   flex-direction: column;
+  touch-action: pan-y;
 }
 .drawer.show {
   transform: none;
@@ -500,6 +505,7 @@ button {
   overflow-y: auto;
   overscroll-behavior: none;
   padding: 18px 22px;
+  touch-action: pan-y;
 }
 .drawer-body::-webkit-scrollbar {
   width: 8px;
