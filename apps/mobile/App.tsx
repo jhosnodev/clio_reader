@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Alert, SafeAreaView } from 'react-native';
 import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode, type Rank } from '@clio-reader/domain';
 import { coerceLocale, setLocale, type Locale } from '@clio-reader/i18n';
-import { listBooks, removeBook, type LibraryRepository } from '@clio-reader/library';
+import { listBooks, removeBook } from '@clio-reader/library';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { NotesScreen } from './src/screens/NotesScreen';
 import { ReaderScreen } from './src/screens/ReaderScreen';
 import { useAppLifecycle } from './src/bridges/lifecycle';
 import { createMobileBridge } from './src/bridges/mobile-bridge';
 import { createRepository } from './src/repository';
+import { initFeedbackService } from './src/feedback/service';
 import { importFileToLibrary } from './src/library/import-book';
 import {
   buildAnnotationsMarkdown,
@@ -18,7 +19,8 @@ import {
 import { bootstrapLocale, useT } from './src/i18n';
 import type { LibraryTab } from './src/components/LibraryTabs';
 
-const repository: LibraryRepository = createRepository();
+const repository = createRepository();
+initFeedbackService(repository);
 const bridge = createMobileBridge();
 
 bootstrapLocale();

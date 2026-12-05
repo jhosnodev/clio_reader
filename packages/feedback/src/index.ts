@@ -12,3 +12,10 @@ export type {
 export { HttpFeedbackTransport, toWireSubmission } from './transport.js';
 export type { SyncOptions, SyncRunResult } from './sync.js';
 export { FeedbackSyncService, computeBackoffMs } from './sync.js';
+export type { FeedbackPanelFormState, FeedbackDraft } from './panel-model.js';
+export {
+  canSubmitFeedback,
+  normalizeMessage,
+  isMessageWithinLimit,
+  buildSubmissionFields,
+} from './panel-model.js';

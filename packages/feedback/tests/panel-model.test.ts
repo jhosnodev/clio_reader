@@ -6,7 +6,7 @@ import {
   canSubmitFeedback,
   isMessageWithinLimit,
   normalizeMessage,
-} from './panel-model';
+} from '../src/panel-model.js';
 
 describe('canSubmitFeedback', () => {
   it('allows a reaction-only submission', () => {

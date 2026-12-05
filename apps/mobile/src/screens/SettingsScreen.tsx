@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import type { Locale } from '@clio-reader/i18n';
+import { FeedbackPanel } from '../components/FeedbackPanel';
 import { PalettePicker } from '../components/PalettePicker';
 import { useT } from '../i18n';
 
@@ -21,6 +22,7 @@ export function SettingsScreen({
   onBack,
 }: SettingsScreenProps): JSX.Element {
   const { t } = useT();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   return (
     <View style={styles.container}>
@@ -58,7 +60,23 @@ export function SettingsScreen({
             </TouchableOpacity>
           </View>
         </View>
+        <View style={styles.section}>
+          <TouchableOpacity
+            style={styles.feedbackRow}
+            onPress={() => setFeedbackOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t('feedback.title')}
+          >
+            <Text style={styles.sectionTitle}>{t('feedback.title')}</Text>
+            <Text style={styles.feedbackChevron}>›</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+      <FeedbackPanel
+        visible={feedbackOpen}
+        area="settings"
+        onClose={() => setFeedbackOpen(false)}
+      />
     </View>
   );
 }
@@ -146,5 +164,15 @@ const styles = StyleSheet.create({
     color: '#c9a24b',
     fontSize: 13,
     fontWeight: '700',
+  },
+  feedbackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  feedbackChevron: {
+    color: '#8b8598',
+    fontSize: 22,
+    fontWeight: '600',
   },
 });

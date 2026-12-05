@@ -808,15 +808,19 @@ sin adjuntos v1, revisor manual, sin notificaciones v1 (spec §0.1).
 - [x] **1b:** Tests de lógica del panel (`panel-model`) y bridge
 - [ ] **Tests UI render** `FeedbackPanel` (no hay testing-library; lógica ya testada)
 - [ ] **E2E offline→sync** con endpoint real
-- [ ] Fase 1 en Mobile (UI + `LocalRepository`)
+- [x] Fase 1 en Mobile (UI + `LocalRepository`): `FeedbackPanel` RN, cola
+      `feedback` en `PersistenceState` (schema v4 + migración), installation ID
+      en `KeyValueStore`, entries en `SettingsScreen` y `loadError`;
+      `panel-model` compartido desde `packages/feedback`
+- [ ] Sync en mobile (Fase 2; hoy solo cola local `received`)
 - [x] Fase 2: Worker `apps/worker` (POST /feedback, D1, idempotencia, rate limit)
 - [x] Fase 2: transporte + sync cliente (`received` → `sent` / `closed`, backoff)
 - [ ] Fase 2: endpoint real desplegado (Wrangler + D1) y `VITE_FEEDBACK_API_URL`
 - [ ] Fase 3: revisión/grupos + GitHub Issues
 - [ ] Fase 4: dashboards y notificaciones de seguimiento
 
-> Tests actuales (70): dominio, servicio, contexto, sync, transporte, worker,
-> `panel-model`, bridge. Detalle en spec §"Qué falta explícito".
+> Tests actuales (74): dominio, servicio, contexto, sync, transporte, worker,
+> `panel-model`, bridge, cola `LocalRepository`. Detalle en spec §"Qué falta explícito".
 
 ### Features futuras (fuera del MVP)
 

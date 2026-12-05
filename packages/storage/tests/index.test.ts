@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { createBook, createReadingProgress, createDefaultPreferences } from '@clio-reader/domain';
+import {
+  createBook,
+  createReadingProgress,
+  createDefaultPreferences,
+  createFeedback,
+} from '@clio-reader/domain';
 import { InMemoryKeyValueStore, LocalRepository, PersistenceError } from '../src/index.js';
 
 describe('LocalRepository', () => {
@@ -94,5 +99,88 @@ describe('LocalRepository', () => {
     await store.set('clio-reader.state', '{invalid');
 
     await expect(new LocalRepository(store).getState()).rejects.toBeInstanceOf(PersistenceError);
+  });
+});
+
+describe('LocalRepository feedback', () => {
+  const buildFeedback = (id: string, status: 'received' | 'sent' = 'received') =>
+    createFeedback({
+      id,
+      installationId: 'inst-1',
+      reaction: 'positive',
+      message: 'Great app',
+      context: { appVersion: '1.0.0', platform: 'android' },
+      status,
+      createdAt: 1,
+    });
+
+  it('saves, upserts, lists, counts and removes feedback', async () => {
+    const repository = new LocalRepository(new InMemoryKeyValueStore());
+
+    await repository.saveFeedback(buildFeedback('fb-1'));
+    await repository.saveFeedback({ ...buildFeedback('fb-1'), message: 'Updated' });
+    await repository.saveFeedback(buildFeedback('fb-2', 'sent'));
+
+    const all = await repository.listFeedback();
+    expect(all).toHaveLength(2);
+    expect(all.find((item) => item.id === 'fb-1')?.message).toBe('Updated');
+    expect(await repository.countFeedbackByStatus('received')).toBe(1);
+    expect(await repository.countFeedbackByStatus('sent')).toBe(1);
+
+    await repository.removeFeedback('fb-1');
+    expect(await repository.listFeedback()).toHaveLength(1);
+    expect(await repository.countFeedbackByStatus('received')).toBe(0);
+  });
+
+  it('updates status and github issue url', async () => {
+    const repository = new LocalRepository(new InMemoryKeyValueStore());
+    await repository.saveFeedback(buildFeedback('fb-1'));
+
+    await repository.updateFeedbackStatus('fb-1', 'sent', 'https://github.com/x/issues/1');
+    const [updated] = await repository.listFeedback();
+    expect(updated?.status).toBe('sent');
+    expect(updated?.githubIssueUrl).toBe('https://github.com/x/issues/1');
+
+    await repository.updateFeedbackStatus('fb-1', 'closed');
+    const [closed] = await repository.listFeedback();
+    expect(closed?.status).toBe('closed');
+    expect(closed?.githubIssueUrl).toBe('https://github.com/x/issues/1');
+  });
+
+  it('migrates a v3 state without feedback to an empty queue', async () => {
+    const store = new InMemoryKeyValueStore();
+    const v3 = {
+      schemaVersion: 3,
+      books: [],
+      progress: [],
+      preferences: { global: createDefaultPreferences(), byBook: {} },
+      bookmarks: [],
+      notes: [],
+      highlights: [],
+      userSettings: { paletteId: 'clio-3', mode: 'dark' },
+    };
+    await store.set('clio-reader.state', JSON.stringify(v3));
+
+    const state = await new LocalRepository(store).getState();
+    expect(state.feedback).toEqual([]);
+    expect(state.schemaVersion).toBe(4);
+  });
+
+  it('keeps feedback across concurrent unrelated writes', async () => {
+    const repository = new LocalRepository(new InMemoryKeyValueStore());
+    const progress = createReadingProgress({
+      bookId: 'book-1',
+      locator: { format: 'pdf', page: 1, zoom: 1 },
+      percent: 0.2,
+      updatedAt: 1,
+    });
+
+    await Promise.all([
+      repository.saveFeedback(buildFeedback('fb-1')),
+      repository.saveProgress(progress),
+    ]);
+
+    expect(await repository.countFeedbackByStatus('received')).toBe(1);
+    expect(await repository.getProgress('book-1')).toEqual(progress);
   });
 });

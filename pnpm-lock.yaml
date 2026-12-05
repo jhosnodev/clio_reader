@@ -281,6 +281,9 @@ importers:
       '@clio-reader/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@clio-reader/feedback':
+        specifier: workspace:*
+        version: link:../../packages/feedback
       '@clio-reader/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n

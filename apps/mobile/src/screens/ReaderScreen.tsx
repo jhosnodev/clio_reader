@@ -24,6 +24,7 @@ import {
 import {
   createDefaultPreferences,
   normalizeRank,
+  type FeedbackDocumentFormat,
   type PaletteMode,
   type Rank,
   type ReaderLocator,
@@ -51,6 +52,13 @@ import {
   toHighlightsView,
   toNotesView,
 } from '../reader/drain';
+import { FeedbackPanel } from '../components/FeedbackPanel';
+
+function toFeedbackDocumentFormat(format: string): FeedbackDocumentFormat | undefined {
+  if (format === 'md') return 'markdown';
+  if (format === 'epub' || format === 'pdf' || format === 'cbz') return format;
+  return undefined;
+}
 
 interface ReaderScreenProps {
   bookId: string;
@@ -127,6 +135,7 @@ export function ReaderScreen({
   const webViewRef = useRef<WebView>(null);
   const [readerUri, setReaderUri] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<MessageKey | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const initializedRef = useRef(false);
   const closingRef = useRef(false);
   const lastLocatorRef = useRef<ReaderLocator | null>(null);
@@ -485,6 +494,14 @@ export function ReaderScreen({
             <TouchableOpacity style={styles.retryButton} onPress={handleClose}>
               <Text style={styles.retryButtonText}>{t('reader.back')}</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.reportButton}
+              onPress={() => setFeedbackOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('reader.reportProblem')}
+            >
+              <Text style={styles.reportButtonText}>{t('reader.reportProblem')}</Text>
+            </TouchableOpacity>
           </View>
         ) : sourceUri ? (
           <WebView
@@ -512,6 +529,13 @@ export function ReaderScreen({
           </View>
         )}
       </View>
+      <FeedbackPanel
+        visible={feedbackOpen}
+        area="reader"
+        initialCategory="bug"
+        documentFormat={toFeedbackDocumentFormat(format)}
+        onClose={() => setFeedbackOpen(false)}
+      />
     </View>
   );
 }
@@ -583,6 +607,18 @@ const styles = StyleSheet.create({
   },
   retryButtonText: {
     color: '#100f18',
+    fontWeight: '600',
+  },
+  reportButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: '#221f33',
+    borderWidth: 1,
+    borderColor: '#332f47',
+    borderRadius: 10,
+  },
+  reportButtonText: {
+    color: '#efe9dd',
     fontWeight: '600',
   },
 });

@@ -81,6 +81,7 @@ function parseJsonState(jsonPath: string): PersistenceState | null {
       bookmarks: Array.isArray(candidate.bookmarks) ? candidate.bookmarks : [],
       notes: Array.isArray(candidate.notes) ? candidate.notes : [],
       highlights: Array.isArray(candidate.highlights) ? candidate.highlights : [],
+      feedback: Array.isArray(candidate.feedback) ? candidate.feedback : [],
       userSettings: isRecord(candidate.userSettings)
         ? {
             paletteId:

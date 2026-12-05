@@ -10,13 +10,13 @@
 
 ### Estado por fase
 
-| Fase | Descripción                  | Estado                                                                                                                                 |
-| ---- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Definición y decisiones      | ✅ Parcial → **defaults propuestos** (ver §0.1); aprobados en plan de trabajo                                                          |
-| 1    | Feedback Core local          | ✅ **Desktop** (UI, contrato, servicio, cola SQLite, i18n, Rail). ⬜ Mobile                                                            |
-| 2    | API y recepción centralizada | 🔧 **Código listo**: Worker + D1, validación/idempotencia/rate-limit, sync cliente. ⬜ Falta desplegar y fijar `VITE_FEEDBACK_API_URL` |
-| 3    | Consola interna y GitHub     | ⬜ Pendiente                                                                                                                           |
-| 4    | Inteligencia de producto     | ⬜ Pendiente                                                                                                                           |
+| Fase | Descripción                  | Estado                                                                                                                                                           |
+| ---- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Definición y decisiones      | ✅ Parcial → **defaults propuestos** (ver §0.1); aprobados en plan de trabajo                                                                                    |
+| 1    | Feedback Core local          | ✅ **Desktop** (UI, contrato, servicio, cola SQLite, i18n, Rail). ✅ **Mobile** (UI RN, cola `LocalRepository` v4, installation ID, entries Ajustes + loadError) |
+| 2    | API y recepción centralizada | 🔧 **Código listo**: Worker + D1, validación/idempotencia/rate-limit, sync cliente. ⬜ Falta desplegar y fijar `VITE_FEEDBACK_API_URL`                           |
+| 3    | Consola interna y GitHub     | ⬜ Pendiente                                                                                                                                                     |
+| 4    | Inteligencia de producto     | ⬜ Pendiente                                                                                                                                                     |
 
 ### 0.1 Defaults aprobados (decisiones de §13)
 
@@ -45,7 +45,7 @@ payload ≤ 8 KB; sin autenticación de usuario.
    - Cliente: `FeedbackTransport` + worker de sincronización con backoff exponencial y jitter; `received → sent` / `closed`; configuración de endpoint. ✅
    - Tests: validación servidor, idempotencia, rate limit, offline/reintentos. ✅
    - **Pendiente:** desplegar Worker + D1 y fijar `VITE_FEEDBACK_API_URL`.
-4. **Pendientes registrados** (no en este ciclo): Mobile Fase 1, Fases 3–4, adjuntos, notificaciones.
+4. **Pendientes registrados** (no en este ciclo): Fases 3–4, adjuntos, notificaciones, sync en mobile (Fase 2).
 
 ### Implementación de Fase 1 (desktop) — estado real
 
@@ -95,8 +95,9 @@ aprobado en §0.1; se revisan solo si el costo o el volumen real lo exigen.
 
 ### Qué falta explícito (no bloquea el commit)
 
-**Cobertura de tests actual (70 en verde):** dominio, servicio, contexto, sync,
-transporte, worker (handler/validate), lógica del panel y bridge desktop.
+**Cobertura de tests actual (74 en verde):** dominio, servicio, contexto, sync,
+transporte, worker (handler/validate), lógica del panel, bridge desktop y cola
+`LocalRepository`.
 
 | Pendiente                                 | Tipo        | Notas                                                                                      |
 | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------ |
@@ -104,8 +105,6 @@ transporte, worker (handler/validate), lógica del panel y bridge desktop.
 | E2E offline → sync contra endpoint real   | Integración | Hoy solo mocks de `fetch` en unit tests                                                    |
 | Desplegar Worker + D1 (`wrangler deploy`) | Infra       | Falta crear la DB y fijar `database_id` en `wrangler.toml`                                 |
 | `VITE_FEEDBACK_API_URL` en build desktop  | Config      | Sin endpoint, el sync es no-op (solo cola local)                                           |
-| Fase 1 Mobile (UI + `LocalRepository`)    | Feature     | Fuera de este ciclo                                                                        |
-| Entry point en Ajustes                    | UI          | N/A hasta existir pantalla de Ajustes                                                      |
 | Fase 3 (GitHub) y Fase 4 (dashboards)     | Feature     | Futuras                                                                                    |
 | Diagnóstico avanzado / adjuntos           | Feature     | Fuera de v1 (§0.1)                                                                         |
 | Notificaciones de resolución              | Feature     | Fuera de v1 (§0.1)                                                                         |
@@ -690,8 +689,20 @@ Tareas desktop (core):
 
 Tareas mobile:
 
-- [ ] Implementar Feedback UI en Mobile.
-- [ ] Persistir envíos pendientes en `LocalRepository` / `KeyValueStore`.
+- [x] Implementar Feedback UI en Mobile (`FeedbackPanel` RN: reacciones, chips,
+      contador, estado de gracias; i18n `feedback.*` reutilizada).
+- [x] Persistir envíos pendientes en `LocalRepository` / `KeyValueStore`
+      (campo `feedback` en `PersistenceState`, `schemaVersion` 3 → 4, 5 métodos
+      de `FeedbackRepository`, migración automática de estados v3).
+- [x] Installation ID persistente en `KeyValueStore`
+      (`clio-installation-id`) + `AppInfo` desde `app.json`/`Platform`.
+- [x] Entry points: fila "Compartir feedback" en `SettingsScreen` (área
+      `settings`) y "Reportar problema" en el `loadError` de `ReaderScreen`
+      (área `reader`, categoría `bug`); `initFeedbackService` en `App.tsx`
+      sobre la misma instancia de `LocalRepository` que la biblioteca.
+- [x] `panel-model` movido a `packages/feedback` (compartido con desktop,
+      sin duplicación).
+- [ ] Sync en mobile (Fase 2; hoy solo cola local `received`).
 
 **Entregable 1b:** feedback alcanzable desde Library y con tests de lógica/bridge.
 **Entregable Fase 1 completa:** mismo flujo en ambas plataformas con almacenamiento local.

@@ -11,9 +11,11 @@ import {
   ReadingProgress,
   UserSettings,
   validateReaderPreferences,
+  type Feedback,
+  type FeedbackStatus,
 } from '@clio-reader/domain';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 const DEFAULT_STATE_KEY = 'clio-reader.state';
 
 type StoredPreferences = {
@@ -29,6 +31,7 @@ export interface PersistenceState {
   bookmarks: Bookmark[];
   notes: Note[];
   highlights: Highlight[];
+  feedback: Feedback[];
   userSettings: UserSettings;
 }
 
@@ -280,6 +283,54 @@ export class LocalRepository {
       await this.writeState(state);
     });
   }
+
+  async saveFeedback(item: Feedback): Promise<void> {
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.feedback.findIndex((entry) => entry.id === item.id);
+      if (index === -1) {
+        state.feedback.push(item);
+      } else {
+        state.feedback[index] = item;
+      }
+      await this.writeState(state);
+    });
+  }
+
+  async listFeedback(): Promise<readonly Feedback[]> {
+    return (await this.getState()).feedback;
+  }
+
+  async countFeedbackByStatus(status: FeedbackStatus): Promise<number> {
+    return (await this.getState()).feedback.filter((entry) => entry.status === status).length;
+  }
+
+  async updateFeedbackStatus(
+    feedbackId: string,
+    status: FeedbackStatus,
+    githubIssueUrl?: string,
+  ): Promise<void> {
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.feedback.findIndex((entry) => entry.id === feedbackId);
+      const existing = index === -1 ? undefined : state.feedback[index];
+      if (!existing) return;
+      state.feedback[index] = {
+        ...existing,
+        status,
+        ...(githubIssueUrl !== undefined ? { githubIssueUrl } : {}),
+      };
+      await this.writeState(state);
+    });
+  }
+
+  async removeFeedback(feedbackId: string): Promise<void> {
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.feedback = state.feedback.filter((entry) => entry.id !== feedbackId);
+      await this.writeState(state);
+    });
+  }
 }
 
 export function createInitialState(): PersistenceState {
@@ -294,6 +345,7 @@ export function createInitialState(): PersistenceState {
     bookmarks: [],
     notes: [],
     highlights: [],
+    feedback: [],
     userSettings: createDefaultUserSettings(),
   };
 }
@@ -352,6 +404,7 @@ export function migrateState(input: unknown): PersistenceState {
     bookmarks: Array.isArray(candidate.bookmarks) ? candidate.bookmarks : [],
     notes: Array.isArray(candidate.notes) ? candidate.notes : [],
     highlights: Array.isArray(candidate.highlights) ? candidate.highlights : [],
+    feedback: Array.isArray(candidate.feedback) ? candidate.feedback : [],
     userSettings: {
       paletteId:
         typeof rawUserSettings.paletteId === 'string'

@@ -9,7 +9,7 @@ import {
 } from '@clio-reader/domain';
 
 import { fetchAppInfo } from '../bridges/feedback-bridge';
-import { canSubmitFeedback, buildSubmissionFields } from '../feedback/panel-model';
+import { buildSubmissionFields, canSubmitFeedback } from '@clio-reader/feedback';
 import { getInstallationId } from '../feedback/installation-id';
 import { getFeedbackService } from '../feedback/service';
 import { triggerFeedbackSync } from '../feedback/sync';
