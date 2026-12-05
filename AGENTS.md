@@ -777,6 +777,14 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
       `ExportAnnotationsModal`; export vía caché + `expo-sharing` (share sheet
       con archivo `.md`), import vía document picker con fallback de libro igual
       que desktop (`annotations-transfer.ts`)
+- [x] Fix pan del visual viewport: `overscroll-behavior: none` en
+      `.r-scroll`/`.drawer-body` + `touch-action: none` en chrome del reader
+      (validado con 12 gestos por CDP)
+- [x] Gestos de drawer: swipe desde borde izquierdo para abrir/cerrar +
+      back del sistema remapeado (cierra drawer → panel → lector → biblioteca)
+- [x] Lectura continua EPUB/MD: contrato `getChapterContentAt`, ventana de
+      max. 4 secciones con preload por scroll y trim con compensación;
+      anclaje de anotaciones por sección; smoke EPUB (G1–G10) y MD en emulador
 - [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
       (ver riesgos en la spec; worker PDF ya validado ✅)
 - [ ] Retomar resto de Etapa 3 (feedback) cuando aplique

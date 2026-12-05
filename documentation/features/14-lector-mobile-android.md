@@ -23,6 +23,7 @@ Features de `apps/desktop` al cierre del plan móvil:
 | Notas + resaltados anclados al texto, vista "Notas y resaltados", export/import Markdown     | ✅                                  |
 | Paletas de color + dark/light, i18n EN/ES, Feedback Core (UI + cola SQLite)                  | ✅                                  |
 | Marcadores (CRUD de punta a punta)                                                           | ✅ (implementado en esta iteración) |
+| Lectura continua entre capítulos EPUB/MD (ventana de 4 secciones)                            | ✅                                  |
 | Preferencias por libro (UI de escritura)                                                     | ⚠️ infra existe, sin pantalla       |
 | Sync de feedback / endpoint Worker                                                           | ⚠️ pendiente                        |
 
@@ -121,6 +122,11 @@ Incluido:
   el libro destino con la misma lógica de fallback que desktop (meta → hash →
   seleccionado). Nota: `expo-sharing` añade un módulo nativo → requiere rebuild
   (`expo run:android`).
+- **Gestos del lector**: swipe desde el borde izquierdo abre/cierra el drawer;
+  back del sistema cierra en cascada (drawer → panel → lector → biblioteca).
+- **Lectura continua EPUB/MD**: al scrollear se montan hasta 4 secciones
+  contiguas (preload con margen 0.75 vh) y se descartan las fuera del viewport
+  con compensación de scroll; PDF/CBZ mantienen su modelo de página.
 
 Fuera del alcance actual (mobile):
 
@@ -215,6 +221,18 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       `annotations-transfer.ts` (`buildAnnotationsMarkdown`,
       `shareAnnotationsMarkdown` con `expo-sharing`, `importAnnotationsMarkdown`
       con fallback de libro), bridge `readFileText` y dep `expo-sharing`.
+- [x] Fix pan del visual viewport (3 quejas de UX): `overscroll-behavior: none`
+      en `.r-scroll`/`.drawer-body` + `touch-action: none` en chrome del reader
+      (ver §Riesgos validados; 12 gestos por CDP).
+- [x] Gestos de drawer: swipe desde el borde izquierdo para abrir/cerrar el
+      drawer del lector + back del sistema remapeado (cierra drawer → panel →
+      lector → biblioteca); tests de frontera en `reader-gestures`.
+- [x] Lectura continua EPUB/MD: contrato `getChapterContentAt` en `reader-core`,
+      módulo puro `reader-continuous.ts` (ventana de max. 4 secciones, preload
+      por scroll con margen 0.75 vh, trim solo en bordes con hard cap +2,
+      compensación de scroll con reanclaje a 300 ms), adaptadores EPUB
+      (`readChapterContent`) y MD, anclaje de anotaciones por sección
+      (`anchorRoots`), blobs de imágenes acumulativos con reset al reinit.
 - [ ] Resto de Etapa 3 (feedback).
 
 ## Riesgos validados en dispositivo
@@ -274,6 +292,19 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
 - [x] 6 colores de resaltado (los 6 del palette creados por el flujo real:
       toque largo → widget → color) y borrado desde el drawer (`.hl-delete`;
       requería el fix de CSS, ver plan).
+- [x] Gestos drawer: swipe desde borde izquierdo abre/cierra el drawer; back
+      del sistema cierra en cascada drawer → panel → lector → biblioteca.
+- [x] Lectura continua EPUB (G1–G10 por CDP): frontera de capítulo sin salto,
+      append + trim con compensación de scroll, prepend al retroceder, salto a
+      capítulo reconstruye la ventana, selección → resaltado y jump-to-highlight
+      reubican la anotación en la sección raíz, sin errores JS, progreso
+      persiste y reanuda.
+- [x] Lectura continua MD: ventana inicial `[Sección 1..4]`, cruce de frontera
+      actualiza la activa, append al final solta la 1 y añade la 5 (`[2..5]`),
+      prepend al volver restaura `[1..4]`, `scrollTop=0` estable; sin errores JS.
+- [x] Regresión PDF: abre, renderiza canvas `Clio PDF Test Page`,
+      `Pág. 1/1 · 0%`. Regresión CBZ: imagen renderizada, `Pág. 1/3` →
+      `Siguiente` → `Pág. 2/3 · 33%`; sin errores JS en logcat.
 
 ## Comandos
 
