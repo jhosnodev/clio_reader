@@ -226,6 +226,9 @@ button {
   margin: 0 auto;
   padding: 64px var(--read-margin, 40px) 120px;
 }
+.page .r-chapter + .r-chapter {
+  margin-top: 2.5rem;
+}
 .page h2 {
   font-family: 'Fraunces', serif;
   font-weight: 600;

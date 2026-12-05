@@ -313,6 +313,33 @@ describe('EpubReaderDocument', () => {
     });
   });
 
+  describe('getChapterContentAt', () => {
+    it('returns content of the requested chapter without navigating', async () => {
+      const doc = await setupDocument({
+        'ch1.xhtml': '<html><body><p>First</p></body></html>',
+        'ch2.xhtml': '<html><body><p>Second</p></body></html>',
+      });
+
+      const content = await doc.getChapterContentAt(1);
+
+      expect(content).toContain('<p>Second</p>');
+      expect(await doc.getCurrentChapterIndex()).toBe(0);
+
+      await doc.close();
+    });
+
+    it('throws EpubNavigationError out of range', async () => {
+      const doc = await setupDocument({
+        'ch1.xhtml': '<html><body>Ch1</body></html>',
+      });
+
+      await expect(doc.getChapterContentAt(1)).rejects.toThrow(EpubNavigationError);
+      await expect(doc.getChapterContentAt(-1)).rejects.toThrow(EpubNavigationError);
+
+      await doc.close();
+    });
+  });
+
   describe('getChapterCount', () => {
     it('returns correct chapter count', async () => {
       const doc = await setupDocument({

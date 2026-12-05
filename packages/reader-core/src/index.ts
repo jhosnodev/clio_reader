@@ -66,6 +66,7 @@ export interface ReaderDocument {
   goToTocHref?(href: string): Promise<ReaderLocator>;
   goToPage?(pageIndex: number): Promise<ReaderLocator>;
   getCurrentChapterContent?(): Promise<string>;
+  getChapterContentAt?(idx: number): Promise<string>;
   getChapterCount?(): Promise<number>;
   getCurrentChapterIndex?(): Promise<number>;
   getTotalPages?(): Promise<number>;

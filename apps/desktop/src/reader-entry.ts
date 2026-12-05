@@ -51,6 +51,15 @@ import {
   type DragMode,
 } from './reader-gestures';
 import {
+  initialWindow,
+  preloadAction,
+  sectionIndexAt,
+  sectionProgressRatio,
+  trimPlan,
+  type SectionBox,
+  type WindowRange,
+} from './reader-continuous';
+import {
   applyStaticTranslations,
   coerceLocale,
   detectLocale,
@@ -150,17 +159,20 @@ const IMG_SRC_REGEX = /<img\b([^>]*?)src\s*=\s*["']([^"']+)["']([^>]*?)>/gi;
 const SVG_IMAGE_HREF_RE = /<image\b([^>]*?)(?:xlink:)?href\s*=\s*["']([^"']+)["']([^>]*?)>/gi;
 const FAILED_IMG_CLASS = 'epub-img-failed';
 
-let previousBlobUrls: string[] = [];
+/** Caché acumulativa de blob URLs por documento: en lectura continua varias
+ *  secciones conviven en el DOM y revocar la del render anterior rompería sus
+ *  imágenes. Se vacía al cargar un documento nuevo. */
+const blobUrlBySrc = new Map<string, string>();
 
-function revokePreviousBlobUrls(): void {
-  for (const url of previousBlobUrls) {
+function resetImageBlobUrls(): void {
+  for (const url of blobUrlBySrc.values()) {
     try {
       URL.revokeObjectURL(url);
     } catch {
       /* ignore */
     }
   }
-  previousBlobUrls = [];
+  blobUrlBySrc.clear();
 }
 
 function addFailedImgClass(match: string): string {
@@ -198,14 +210,17 @@ async function resolveImagesInHtml(readerDoc: ReaderDocument, html: string): Pro
   if (allSrcs.length === 0) return html;
   if (!readerDoc.getImageData) return html;
 
-  revokePreviousBlobUrls();
-  const newBlobUrls: string[] = [];
   const blobUrlCache = new Map<string, string>();
 
   const srcsToResolve = [
     ...new Set(allSrcs.filter((s) => !s.startsWith('data:') && !s.startsWith('blob:'))),
   ];
   for (const src of srcsToResolve) {
+    const cached = blobUrlBySrc.get(src);
+    if (cached) {
+      blobUrlCache.set(src, cached);
+      continue;
+    }
     try {
       const result = await readerDoc.getImageData(src);
       if (result) {
@@ -215,8 +230,8 @@ async function resolveImagesInHtml(readerDoc: ReaderDocument, html: string): Pro
           { type: result.mimeType },
         );
         const blobUrl = URL.createObjectURL(blob);
+        blobUrlBySrc.set(src, blobUrl);
         blobUrlCache.set(src, blobUrl);
-        newBlobUrls.push(blobUrl);
       } else {
         blobUrlCache.set(src, '');
       }
@@ -225,7 +240,6 @@ async function resolveImagesInHtml(readerDoc: ReaderDocument, html: string): Pro
     }
   }
 
-  previousBlobUrls = newBlobUrls;
   let resultHtml = html;
   for (const [src, blobUrl] of blobUrlCache) {
     const safeSrc = escapeRegExp(src);
@@ -344,6 +358,383 @@ function setUIState(state: UIState): void {
 }
 
 /* ==========================================================================
+   Lectura continua (EPUB/MD): ventana de capítulos en un solo scroll
+   ========================================================================== */
+
+interface ContinuousSectionRoot {
+  readonly index: number;
+  readonly el: HTMLElement;
+}
+
+interface ContinuousState {
+  readonly doc: ReaderDocument;
+  readonly count: number;
+  window: WindowRange;
+  sections: SectionBox[];
+  current: number;
+  busy: boolean;
+  dirty: boolean;
+  raf: number | null;
+}
+
+let continuous: ContinuousState | null = null;
+let reanchorTimer: ReturnType<typeof setTimeout> | null = null;
+
+function isContinuousDoc(doc: ReaderDocument): boolean {
+  return (
+    doc.capabilities.reflowable &&
+    typeof doc.getChapterContentAt === 'function' &&
+    typeof doc.getChapterCount === 'function'
+  );
+}
+
+function windowFromSections(sections: readonly SectionBox[]): WindowRange {
+  if (sections.length === 0) return { first: 0, last: -1 };
+  return { first: sections[0]!.index, last: sections[sections.length - 1]!.index };
+}
+
+function continuousSectionElements(): HTMLElement[] {
+  const page = document.getElementById('page');
+  if (!page) return [];
+  const els = [...page.querySelectorAll<HTMLElement>('section.r-chapter')];
+  els.sort((a, b) => Number(a.dataset.chapterIdx) - Number(b.dataset.chapterIdx));
+  return els;
+}
+
+function currentSectionElement(): HTMLElement | null {
+  if (!continuous) return null;
+  const current = continuous.current;
+  return (
+    continuousSectionElements().find((el) => Number(el.dataset.chapterIdx) === current) ?? null
+  );
+}
+
+/** Cajas de las secciones cargadas, en coordenadas del contenido de scroll. */
+function measureContinuousSections(): SectionBox[] {
+  const scroll = document.getElementById('r-scroll');
+  const page = document.getElementById('page');
+  if (!scroll || !page) return [];
+  const els = continuousSectionElements();
+  if (els.length === 0) return [];
+  const scrollRect = scroll.getBoundingClientRect();
+  const scrollTop = scroll.scrollTop;
+  const toContentY = (rectTop: number): number => rectTop - scrollRect.top + scrollTop;
+  const boxes: SectionBox[] = [];
+  for (let i = 0; i < els.length; i++) {
+    const top = toContentY(els[i]!.getBoundingClientRect().top);
+    const end =
+      i + 1 < els.length
+        ? toContentY(els[i + 1]!.getBoundingClientRect().top)
+        : toContentY(page.getBoundingClientRect().bottom);
+    boxes.push({ index: Number(els[i]!.dataset.chapterIdx), top, end });
+  }
+  return boxes;
+}
+
+function contentTopInScroll(el: HTMLElement, scroll: HTMLElement): number {
+  return el.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+}
+
+/** Aplica `mutate` manteniendo fija la posición en pantalla del ancla. */
+function withScrollAnchor(
+  scroll: HTMLElement,
+  anchor: HTMLElement | null,
+  mutate: () => void,
+): void {
+  if (!anchor) {
+    mutate();
+    return;
+  }
+  const before = contentTopInScroll(anchor, scroll);
+  mutate();
+  const after = contentTopInScroll(anchor, scroll);
+  if (after !== before) scroll.scrollTop += after - before;
+}
+
+/** Tras insertar contenido por encima, las imágenes que aún cargan siguen
+ *  desplazando el ancla: se re-aplica la corrección al asentar el layout. */
+function scheduleScrollReanchor(scroll: HTMLElement, anchor: HTMLElement): void {
+  const before = contentTopInScroll(anchor, scroll);
+  const scrollTopAtSchedule = scroll.scrollTop;
+  if (reanchorTimer !== null) clearTimeout(reanchorTimer);
+  reanchorTimer = setTimeout(() => {
+    reanchorTimer = null;
+    if (!anchor.isConnected || scroll.scrollTop !== scrollTopAtSchedule) return;
+    const after = contentTopInScroll(anchor, scroll);
+    if (after !== before) scroll.scrollTop += after - before;
+  }, SCROLL_SETTLE_MS);
+}
+
+function sectionScrollRange(box: SectionBox): { start: number; end: number } {
+  return { start: box.index === 0 ? 0 : box.top, end: box.end };
+}
+
+function applyContinuousScrollPosition(
+  scroll: HTMLElement,
+  sections: readonly SectionBox[],
+  target: number,
+  restoreRatio?: number,
+): void {
+  const box = sections.find((s) => s.index === target);
+  if (!box) {
+    scroll.scrollTop = 0;
+    return;
+  }
+  const { start, end } = sectionScrollRange(box);
+  if (typeof restoreRatio === 'number') {
+    const scrollable = Math.max(0, end - start - scroll.clientHeight);
+    const ratio = Math.min(1, Math.max(0, restoreRatio));
+    scroll.scrollTop = start + ratio * scrollable;
+  } else {
+    scroll.scrollTop = start;
+  }
+}
+
+async function buildContinuousSection(
+  doc: ReaderDocument,
+  idx: number,
+): Promise<HTMLElement | null> {
+  if (!doc.getChapterContentAt) return null;
+  const raw = await doc.getChapterContentAt(idx);
+  const resolved = await resolveImagesInHtml(doc, raw);
+  const section = document.createElement('section');
+  section.className = 'r-chapter';
+  section.dataset.chapterIdx = String(idx);
+  section.innerHTML = sanitizeHtml(resolved);
+  return section;
+}
+
+async function buildContinuousWindow(
+  readerDoc: ReaderDocument,
+  preferences: ReaderPreferences,
+  target: number,
+  restoreRatio?: number,
+): Promise<void> {
+  const contentEl = document.getElementById('page');
+  const scroll = document.getElementById('r-scroll');
+  if (!contentEl || !scroll) return;
+
+  continuous = null;
+  cancelScrollSettle();
+
+  const count = (await readerDoc.getChapterCount?.()) ?? 0;
+  const range = initialWindow(target, count);
+
+  contentEl.innerHTML = '';
+  if (readerDoc.applyPreferences) {
+    const styleEl = document.createElement('style');
+    styleEl.textContent = await readerDoc.applyPreferences(preferences);
+    contentEl.append(styleEl);
+  }
+  for (let idx = range.first; idx <= range.last; idx++) {
+    const section = await buildContinuousSection(readerDoc, idx);
+    if (section) contentEl.append(section);
+  }
+
+  const sections = measureContinuousSections();
+  continuous = {
+    doc: readerDoc,
+    count,
+    window: windowFromSections(sections),
+    sections,
+    current: target,
+    busy: false,
+    dirty: false,
+    raf: null,
+  };
+
+  applyContinuousScrollPosition(scroll, sections, target, restoreRatio);
+  refreshProgressFromScroll();
+  if (typeof restoreRatio === 'number') scheduleContinuousSettle(target, restoreRatio);
+  await updateChapterInfo(readerDoc);
+}
+
+async function renderContinuous(
+  readerDoc: ReaderDocument,
+  preferences: ReaderPreferences,
+  restoreRatio?: number,
+): Promise<void> {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+  const target = readerDoc.getCurrentChapterIndex ? await readerDoc.getCurrentChapterIndex() : 0;
+
+  if (continuous && continuous.doc === readerDoc) {
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    if (sections.some((s) => s.index === target)) {
+      cancelScrollSettle();
+      applyContinuousScrollPosition(scroll, sections, target, restoreRatio);
+      refreshProgressFromScroll();
+      if (typeof restoreRatio === 'number') scheduleContinuousSettle(target, restoreRatio);
+      await updateChapterInfo(readerDoc);
+      continuous.current = target;
+      return;
+    }
+    continuous = null;
+  }
+
+  await buildContinuousWindow(readerDoc, preferences, target, restoreRatio);
+}
+
+/** Sincroniza el capítulo actual del adaptador con la sección visible. */
+async function syncAdapterToSection(idx: number): Promise<void> {
+  const state = continuous;
+  if (!state || state.current === idx || !state.doc.goToChapter) return;
+  try {
+    await state.doc.goToChapter(idx);
+    state.current = idx;
+    await updateChapterInfo(state.doc);
+    scheduleLocatorRefresh();
+  } catch (error) {
+    console.warn('[reader-entry] no se pudo sincronizar el capítulo:', error);
+  }
+}
+
+function scheduleContinuousTick(): void {
+  const state = continuous;
+  if (!state) return;
+  if (state.busy) {
+    state.dirty = true;
+    return;
+  }
+  if (state.raf !== null) return;
+  state.raf = requestAnimationFrame(() => {
+    state.raf = null;
+    void continuousTick();
+  });
+}
+
+async function continuousTick(): Promise<void> {
+  const state = continuous;
+  if (!state || state.busy) return;
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+
+  state.busy = true;
+  try {
+    const sections = measureContinuousSections();
+    state.sections = sections;
+    if (sections.length === 0) return;
+    const readingY = scroll.scrollTop;
+    const nextCurrent = sectionIndexAt(sections, readingY);
+    if (nextCurrent >= 0 && nextCurrent !== state.current) {
+      await syncAdapterToSection(nextCurrent);
+      if (continuous === state && state.current === nextCurrent) {
+        await updateTocCurrent(state.doc);
+        refreshNoteHighlights();
+        refreshHighlightHighlights();
+      }
+    }
+
+    const action = preloadAction({
+      readingY,
+      viewportHeight: scroll.clientHeight,
+      sections,
+      window: state.window,
+      count: state.count,
+    });
+    if (action === 'append') await continuousAppend(state);
+    else if (action === 'prepend') await continuousPrepend(state, scroll);
+
+    if (continuous === state) await continuousTrim(state, scroll);
+  } catch (error) {
+    console.warn('[reader-entry] continuous tick falló:', error);
+  } finally {
+    state.busy = false;
+    if (state.dirty) {
+      state.dirty = false;
+      scheduleContinuousTick();
+    }
+  }
+}
+
+async function continuousAppend(state: ContinuousState): Promise<void> {
+  const target = state.window.last + 1;
+  if (target >= state.count) return;
+  const section = await buildContinuousSection(state.doc, target);
+  const page = document.getElementById('page');
+  if (!section || !page || continuous !== state) return;
+  page.append(section);
+  state.sections = measureContinuousSections();
+  state.window = windowFromSections(state.sections);
+}
+
+async function continuousPrepend(state: ContinuousState, scroll: HTMLElement): Promise<void> {
+  const target = state.window.first - 1;
+  if (target < 0) return;
+  const section = await buildContinuousSection(state.doc, target);
+  const page = document.getElementById('page');
+  if (!section || !page || continuous !== state) return;
+  const firstEl = page.querySelector<HTMLElement>('section.r-chapter');
+  const anchor = currentSectionElement() ?? firstEl;
+  withScrollAnchor(scroll, anchor, () => {
+    if (firstEl) page.insertBefore(section, firstEl);
+    else page.append(section);
+  });
+  state.sections = measureContinuousSections();
+  state.window = windowFromSections(state.sections);
+  if (anchor) scheduleScrollReanchor(scroll, anchor);
+}
+
+async function continuousTrim(state: ContinuousState, scroll: HTMLElement): Promise<void> {
+  const sections = measureContinuousSections();
+  state.sections = sections;
+  if (sections.length === 0) return;
+  const readingY = scroll.scrollTop;
+  const drops = trimPlan({
+    window: state.window,
+    current: state.current,
+    sections,
+    viewportTop: readingY,
+    viewportBottom: readingY + scroll.clientHeight,
+  });
+  if (drops.length === 0) return;
+  const page = document.getElementById('page');
+  if (!page) return;
+  const anchor = currentSectionElement();
+  withScrollAnchor(scroll, anchor, () => {
+    for (const idx of drops) {
+      page.querySelector(`section[data-chapter-idx="${idx}"]`)?.remove();
+    }
+  });
+  state.sections = measureContinuousSections();
+  state.window = windowFromSections(state.sections);
+}
+
+function anchorRoots(): readonly ContinuousSectionRoot[] {
+  const page = document.getElementById('page');
+  if (!page) return [];
+  if (!continuous) return [{ index: -1, el: page }];
+  return continuousSectionElements().map((el) => ({
+    index: Number(el.dataset.chapterIdx),
+    el,
+  }));
+}
+
+function anchorRootForLocator(locator: ReaderLocator): HTMLElement | null {
+  const page = document.getElementById('page');
+  if (!page) return null;
+  if (!continuous) return page;
+  const order = 'positionOrder' in locator ? locator.positionOrder : undefined;
+  if (typeof order === 'number') {
+    return page.querySelector<HTMLElement>(`section[data-chapter-idx="${order}"]`);
+  }
+  return currentSectionElement();
+}
+
+function selectionAnchorRoot(): HTMLElement | null {
+  const page = document.getElementById('page');
+  if (!page) return null;
+  if (!continuous) return page;
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return page;
+  const start = selection.getRangeAt(0).startContainer;
+  const el = start instanceof Element ? start : start.parentElement;
+  const section = el?.closest('section.r-chapter');
+  return section instanceof HTMLElement ? section : page;
+}
+
+/* ==========================================================================
    Renderizado de capítulo
    ========================================================================== */
 
@@ -358,9 +749,17 @@ async function renderChapter(
   clearHighlightRanges();
 
   if (!readerDoc.getCurrentChapterContent) {
+    continuous = null;
     await renderFixedLayoutPage(readerDoc, contentEl);
     return;
   }
+
+  if (isContinuousDoc(readerDoc)) {
+    await renderContinuous(readerDoc, preferences, restoreRatio);
+    return;
+  }
+
+  continuous = null;
 
   const htmlContent = await readerDoc.getCurrentChapterContent();
   const resolvedHtml = await resolveImagesInHtml(readerDoc, htmlContent);
@@ -455,7 +854,7 @@ function applyScrollRatio(scroll: HTMLElement, ratio?: number): void {
 
 /** Las imágenes del EPUB se decodifican tras el render y desplazan el texto: reaplicamos la
  *  posición restaurada cuando el layout asienta, salvo que el usuario ya se haya movido. */
-function scheduleScrollSettle(scroll: HTMLElement, ratio: number): void {
+function scheduleScrollSettleWith(scroll: HTMLElement, apply: () => void): void {
   let interacted = false;
   const stopListening = (): void => {
     scroll.removeEventListener('wheel', markInteraction);
@@ -479,15 +878,40 @@ function scheduleScrollSettle(scroll: HTMLElement, ratio: number): void {
     scrollSettleTimer = null;
     stopListening();
     if (interacted) return;
-    applyScrollRatio(scroll, ratio);
-    refreshProgressFromScroll();
+    apply();
   }, SCROLL_SETTLE_MS);
 }
 
+function scheduleScrollSettle(scroll: HTMLElement, ratio: number): void {
+  scheduleScrollSettleWith(scroll, () => {
+    applyScrollRatio(scroll, ratio);
+    refreshProgressFromScroll();
+  });
+}
+
+/** Posición restaurada en lectura continua: reaplica la posición dentro de la
+ *  sección objetivo cuando el layout de imágenes asienta. */
+function scheduleContinuousSettle(target: number, ratio: number): void {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+  scheduleScrollSettleWith(scroll, () => {
+    if (!continuous) return;
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    applyContinuousScrollPosition(scroll, sections, target, ratio);
+    refreshProgressFromScroll();
+  });
+}
+
 function cancelScrollSettle(): void {
-  if (scrollSettleTimer === null) return;
-  clearTimeout(scrollSettleTimer);
-  scrollSettleTimer = null;
+  if (scrollSettleTimer !== null) {
+    clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = null;
+  }
+  if (reanchorTimer !== null) {
+    clearTimeout(reanchorTimer);
+    reanchorTimer = null;
+  }
 }
 
 async function updateChapterInfo(readerDoc: ReaderDocument): Promise<void> {
@@ -543,6 +967,13 @@ function readScrollRatio(): number {
   if (!currentReaderDoc?.capabilities.reflowable) return 0;
   const scroll = document.getElementById('r-scroll');
   if (!scroll) return 0;
+  if (continuous) {
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    const readingY = scroll.scrollTop;
+    const box = sections.find((s) => s.index === sectionIndexAt(sections, readingY));
+    if (box) return sectionProgressRatio(box, readingY, scroll.clientHeight);
+  }
   return scrollRatio(scroll.scrollTop, scroll.scrollHeight, scroll.clientHeight);
 }
 
@@ -593,6 +1024,7 @@ function setupProgressBar(readerDoc: ReaderDocument, preferences: ReaderPreferen
     () => {
       progressBar?.notify();
       scheduleLocatorRefresh();
+      scheduleContinuousTick();
       hideSelectionWidget();
     },
     { passive: true },
@@ -606,6 +1038,14 @@ function setupProgressBar(readerDoc: ReaderDocument, preferences: ReaderPreferen
   }
 }
 
+/** Errores de navegación entre capítulos que el usuario ve como "límite". */
+function isRecoverableNavigationError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'EpubNavigationError' || error.name === 'MarkdownNavigationError')
+  );
+}
+
 async function seekChapter(
   readerDoc: ReaderDocument,
   preferences: ReaderPreferences,
@@ -617,7 +1057,7 @@ async function seekChapter(
     await syncLocator();
     await updateTocCurrent(readerDoc);
   } catch (error) {
-    if (error instanceof Error && error.name === 'EpubNavigationError') return;
+    if (isRecoverableNavigationError(error)) return;
     throw error;
   }
 }
@@ -694,7 +1134,7 @@ async function navigateChapter(
     await syncLocator();
     await updateTocCurrent(readerDoc);
   } catch (error) {
-    if (error instanceof Error && error.name === 'EpubNavigationError') return;
+    if (isRecoverableNavigationError(error)) return;
     if (error instanceof Error && error.name === 'PdfPageOutOfBoundsError') return;
     if (error instanceof Error && error.name === 'CbzPageOutOfBoundsError') return;
     throw error;
@@ -1838,16 +2278,24 @@ function scrollToAnchorRange(range: Range, recovered: boolean, kind: 'nota' | 'r
   }
 }
 
-/** Lleva la vista al texto anclado en el locator, si el capítulo ya está cargado. */
+/** Lleva la vista al texto anclado en el locator, si su capítulo ya está cargado. */
 function revealLocator(
   locator: ReaderLocator,
   selectedText?: string,
   kind: 'nota' | 'resaltado' = 'nota',
 ): void {
-  const content = document.getElementById('page');
-  if (!content || !hasTextAnchor(locator)) return;
+  if (!document.getElementById('page') || !hasTextAnchor(locator)) return;
 
-  const found = resolveAnchorRange(indexChapterText(content), locator, selectedText);
+  const root = anchorRootForLocator(locator);
+  if (!root) {
+    paintActiveNoteHighlight(null);
+    showToast(
+      kind === 'nota' ? t('reader.anchor.noteMissing') : t('reader.anchor.highlightMissing'),
+    );
+    return;
+  }
+
+  const found = resolveAnchorRange(indexChapterText(root), locator, selectedText);
   if (!found) {
     paintActiveNoteHighlight(null);
     showToast(
@@ -1881,7 +2329,7 @@ async function jumpToNote(noteId: string): Promise<void> {
       renderNotesList(currentNotes);
       return;
     } catch (error) {
-      if (error instanceof Error && error.name === 'EpubNavigationError') return;
+      if (isRecoverableNavigationError(error)) return;
       throw error;
     }
   }
@@ -1923,7 +2371,7 @@ async function jumpToHighlight(highlightId: string): Promise<void> {
       renderNotesList(currentNotes);
       return;
     } catch (error) {
-      if (error instanceof Error && error.name === 'EpubNavigationError') return;
+      if (isRecoverableNavigationError(error)) return;
       throw error;
     }
   }
@@ -1946,50 +2394,58 @@ function deleteHighlightFromDrawer(highlightId: string): void {
   showToast(t('reader.highlight.queuedDelete'));
 }
 
-/** Resalta en el capítulo todas las notas ancladas a texto de esta página. */
+/** Resalta en las secciones cargadas todas las notas ancladas a texto. */
 function refreshNoteHighlights(): void {
-  const content = document.getElementById('page');
-  if (!content) return;
-
+  const roots = anchorRoots();
   const active = parseLocator(currentLocator);
-  if (!active) {
+  if (roots.length === 0 || !active) {
     paintNoteHighlights([]);
     return;
   }
 
-  const index = indexChapterText(content);
   const ranges: Range[] = [];
-  for (const note of currentNotes) {
-    const locator = parseLocator(note.locator);
-    if (!locator || !isSameDocumentPosition(locator, active)) continue;
-    const found = resolveAnchorRange(index, locator, note.selectedText);
-    if (found) ranges.push(found.range);
+  for (const root of roots) {
+    const sectionActive =
+      root.index >= 0 && (active.format === 'epub' || active.format === 'md')
+        ? { ...active, positionOrder: root.index }
+        : active;
+    const index = indexChapterText(root.el);
+    for (const note of currentNotes) {
+      const locator = parseLocator(note.locator);
+      if (!locator || !isSameDocumentPosition(locator, sectionActive)) continue;
+      const found = resolveAnchorRange(index, locator, note.selectedText);
+      if (found) ranges.push(found.range);
+    }
   }
   paintNoteHighlights(ranges);
 }
 
-/** Pinta en el capítulo los resaltados de usuario del color de cada uno. */
+/** Pinta en las secciones cargadas los resaltados de usuario del color de cada uno. */
 function refreshHighlightHighlights(): void {
-  const content = document.getElementById('page');
-  if (!content) return;
-
+  const roots = anchorRoots();
   const active = parseLocator(currentLocator);
-  if (!active) {
+  if (roots.length === 0 || !active) {
     clearHighlightRanges();
     return;
   }
 
-  const index = indexChapterText(content);
   const byName: Record<string, Range[]> = {};
-  for (const highlight of currentHighlights) {
-    const locator = parseLocator(highlight.locator);
-    if (!locator || !isSameDocumentPosition(locator, active)) continue;
-    const name = highlightRegistryName(highlight.color);
-    if (!name) continue;
-    const found = resolveAnchorRange(index, locator, highlight.selectedText);
-    if (!found) continue;
-    if (!byName[name]) byName[name] = [];
-    byName[name]!.push(found.range);
+  for (const root of roots) {
+    const sectionActive =
+      root.index >= 0 && (active.format === 'epub' || active.format === 'md')
+        ? { ...active, positionOrder: root.index }
+        : active;
+    const index = indexChapterText(root.el);
+    for (const highlight of currentHighlights) {
+      const locator = parseLocator(highlight.locator);
+      if (!locator || !isSameDocumentPosition(locator, sectionActive)) continue;
+      const name = highlightRegistryName(highlight.color);
+      if (!name) continue;
+      const found = resolveAnchorRange(index, locator, highlight.selectedText);
+      if (!found) continue;
+      if (!byName[name]) byName[name] = [];
+      byName[name]!.push(found.range);
+    }
   }
   paintHighlightRanges(byName);
 }
@@ -2000,7 +2456,7 @@ function setupNoteSelection(): void {
 
   // El panel de notas espera a que el gesto termine: reaccionar a media
   // selección la corta y no permite seleccionar un párrafo.
-  const gate = createSelectionGate(SELECTION_SETTLE_MS, () => applyPendingSelection(content));
+  const gate = createSelectionGate(SELECTION_SETTLE_MS, () => applyPendingSelection());
 
   window.addEventListener('pointerdown', () => gate.pointerDown());
   window.addEventListener('pointerup', () => gate.pointerUp());
@@ -2014,8 +2470,9 @@ function setupNoteSelection(): void {
   selectionGate = gate;
 }
 
-function applyPendingSelection(content: HTMLElement): void {
-  const selection = captureSelection(content);
+function applyPendingSelection(): void {
+  const root = selectionAnchorRoot();
+  const selection = root ? captureSelection(root) : null;
   if (!selection) {
     // La selección volvió a colapsar (clic en blanco): quitar el widget.
     hideSelectionWidget();
@@ -2029,8 +2486,12 @@ function applyPendingSelection(content: HTMLElement): void {
       ? visibleSelection.getRangeAt(0).getBoundingClientRect()
       : null;
 
-  void currentReaderDoc?.getLocator().then((locator) => {
-    if (seq !== pendingSelectionSeq) return;
+  void (async () => {
+    const chapterIdx = continuous && root ? Number(root.dataset.chapterIdx) : NaN;
+    if (Number.isFinite(chapterIdx)) await syncAdapterToSection(chapterIdx);
+
+    const locator = currentReaderDoc ? await currentReaderDoc.getLocator() : null;
+    if (!locator || seq !== pendingSelectionSeq) return;
     if (currentPanel === 'notes' && pendingSelection?.quote === selection.quote) return;
     pendingSelection = {
       quote: selection.quote,
@@ -2044,7 +2505,7 @@ function applyPendingSelection(content: HTMLElement): void {
     renderSelectionPreview();
     if (currentPanel === 'notes') return;
     showSelectionWidget();
-  });
+  })();
 }
 
 /* --- Widget flotante de selección (resaltar / nota) --- */
@@ -2066,7 +2527,7 @@ function selectionRect(): DOMRect | null {
 
 /** Highlight persistido cuyo ancla cubre el ancla seleccionada (mismo capítulo). */
 function findHighlightForAnchor(anchor: TextAnchor): ReaderHighlightView | null {
-  const active = parseLocator(currentLocator);
+  const active = pendingSelection?.locator ?? parseLocator(currentLocator);
   for (const highlight of currentHighlights) {
     const locator = parseLocator(highlight.locator);
     if (!locator || (locator.format !== 'epub' && locator.format !== 'md')) continue;
@@ -2351,6 +2812,8 @@ async function main(): Promise<void> {
         currentNotes = data.notes ?? [];
         currentHighlights = data.highlights ?? [];
         currentBookmarks = data.bookmarks ?? [];
+        continuous = null;
+        resetImageBlobUrls();
         currentReaderDoc = await loadDocument(uri, format, bytes);
 
         const readerEl = document.getElementById('reader');
