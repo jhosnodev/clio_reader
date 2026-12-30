@@ -119,6 +119,7 @@ export const es: Record<MessageKey, string> = {
   'library.notes.general.delete': 'Eliminar nota general',
   'library.notes.general.save': 'Guardar',
   'library.notes.general.cancel': 'Cancelar',
+  'library.notes.general.saved': 'Nota general guardada.',
   'library.notes.general.saveFailed': 'No se pudo guardar la nota.',
   'library.notes.general.deleteFailed': 'No se pudo eliminar la nota.',
   'library.notes.emptyHint':

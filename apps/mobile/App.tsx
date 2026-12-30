@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Alert, SafeAreaView } from 'react-native';
+import { StyleSheet, Alert, SafeAreaView, Platform, ToastAndroid } from 'react-native';
 import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode, type Rank } from '@clio-reader/domain';
 import {
   annotationMarkdownLabels,
@@ -172,6 +172,9 @@ export default function App(): JSX.Element {
     async (book: Book, body: string): Promise<boolean> => {
       try {
         await createBookNoteManaged(repository, book.id, book.format, body);
+        if (Platform.OS === 'android') {
+          ToastAndroid.show(t('library.notes.general.saved'), ToastAndroid.SHORT);
+        }
         return true;
       } catch (err) {
         console.warn('[mobile] error guardando nota general:', err);

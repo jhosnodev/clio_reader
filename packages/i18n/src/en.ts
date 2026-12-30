@@ -117,6 +117,7 @@ export const en = {
   'library.notes.general.delete': 'Delete general note',
   'library.notes.general.save': 'Save',
   'library.notes.general.cancel': 'Cancel',
+  'library.notes.general.saved': 'General note saved.',
   'library.notes.general.saveFailed': 'The note could not be saved.',
   'library.notes.general.deleteFailed': 'The note could not be deleted.',
   'library.notes.emptyHint': 'Select another book or open one to write notes and highlight text.',
