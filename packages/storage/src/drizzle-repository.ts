@@ -28,6 +28,10 @@ import {
   feedback as feedbackTable,
 } from './schema.js';
 
+function toEpochMs(value: number): number {
+  return value < 1_000_000_000_000 ? value * 1000 : value;
+}
+
 export class DrizzleRepository {
   constructor(private readonly db: BetterSqlite3Connection) {}
 
@@ -585,7 +589,7 @@ export class DrizzleRepository {
       bookId: row.bookId,
       locator: JSON.parse(row.locatorData) as ReadingProgress['locator'],
       percent: row.percent,
-      updatedAt: row.updatedAt,
+      updatedAt: toEpochMs(row.updatedAt),
     };
   }
 
@@ -665,10 +669,11 @@ export class DrizzleRepository {
       id: row.id,
       bookId: row.bookId,
       locator: JSON.parse(row.locatorData) as Bookmark['locator'],
-      createdAt: row.createdAt,
+      createdAt: toEpochMs(row.createdAt),
     };
     if (row.label != null) (bookmark as { label?: string }).label = row.label;
-    if (row.updatedAt != null) (bookmark as { updatedAt?: number }).updatedAt = row.updatedAt;
+    if (row.updatedAt != null)
+      (bookmark as { updatedAt?: number }).updatedAt = toEpochMs(row.updatedAt);
     return bookmark;
   }
 
@@ -678,8 +683,8 @@ export class DrizzleRepository {
       bookId: row.bookId,
       locator: JSON.parse(row.locatorData) as Note['locator'],
       body: row.body,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      createdAt: toEpochMs(row.createdAt),
+      updatedAt: toEpochMs(row.updatedAt),
     };
     if (row.selectedText != null)
       (note as { selectedText?: string }).selectedText = row.selectedText;
@@ -694,8 +699,8 @@ export class DrizzleRepository {
       locatorEnd: JSON.parse(row.locatorEnd) as Highlight['locatorEnd'],
       color: row.color,
       style: row.style as Highlight['style'],
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      createdAt: toEpochMs(row.createdAt),
+      updatedAt: toEpochMs(row.updatedAt),
     };
     if (row.selectedText != null)
       (highlight as { selectedText?: string }).selectedText = row.selectedText;

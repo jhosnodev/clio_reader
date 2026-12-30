@@ -297,6 +297,72 @@ describe('DrizzleRepository', () => {
 
       expect(bookmarks).toHaveLength(0);
     });
+
+    it('should return bookmark timestamps in milliseconds', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+
+      await repository.saveBookmark({
+        id: 'bookmark-1',
+        bookId: 'book-1',
+        locator: { format: 'epub' as const, href: 'chapter1', cfi: 'epubcfi(...)' },
+        createdAt: Date.now(),
+      });
+
+      const [bookmark] = await repository.listBookmarks('book-1');
+      expect(Math.abs(bookmark!.createdAt - Date.now())).toBeLessThan(2000);
+      expect(Math.abs(bookmark!.updatedAt! - Date.now())).toBeLessThan(2000);
+    });
+
+    it('should normalize legacy bookmark rows stored in seconds', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+
+      dbResult!.rawDb.run(
+        `INSERT INTO bookmarks (id, book_id, locator_format, locator_data, created_at, updated_at)
+         VALUES ('legacy-1', 'book-1', 'epub', '{"format":"epub","href":"c1"}', 1700000000, 1700000000)`,
+      );
+
+      const [bookmark] = await repository.listBookmarks('book-1');
+      expect(bookmark!.createdAt).toBe(1_700_000_000_000);
+      expect(bookmark!.updatedAt).toBe(1_700_000_000_000);
+    });
+
+    it('should return note timestamps in milliseconds', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+
+      await repository.saveNote({
+        id: 'note-1',
+        bookId: 'book-1',
+        locator: { format: 'epub' as const, href: 'chapter1' },
+        body: 'una nota',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+
+      const [note] = await repository.listNotes('book-1');
+      expect(Math.abs(note!.createdAt - Date.now())).toBeLessThan(2000);
+      expect(Math.abs(note!.updatedAt - Date.now())).toBeLessThan(2000);
+    });
   });
 
   describe('Notes', () => {

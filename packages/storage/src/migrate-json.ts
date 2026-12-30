@@ -202,7 +202,7 @@ export async function migrateJsonToSqlite(
           locatorFormat: bookmark.locator.format,
           locatorData: JSON.stringify(bookmark.locator),
           label: bookmark.label,
-          createdAt: bookmark.createdAt,
+          createdAt: Math.floor(bookmark.createdAt / 1000),
           updatedAt: now,
         })
         .run();
@@ -217,8 +217,8 @@ export async function migrateJsonToSqlite(
           locatorData: JSON.stringify(note.locator),
           selectedText: note.selectedText,
           body: note.body,
-          createdAt: note.createdAt,
-          updatedAt: note.updatedAt,
+          createdAt: Math.floor(note.createdAt / 1000),
+          updatedAt: Math.floor(note.updatedAt / 1000),
         })
         .run();
     }
@@ -235,8 +235,8 @@ export async function migrateJsonToSqlite(
           color: highlight.color,
           style: highlight.style,
           note: highlight.note,
-          createdAt: highlight.createdAt,
-          updatedAt: highlight.updatedAt,
+          createdAt: Math.floor(highlight.createdAt / 1000),
+          updatedAt: Math.floor(highlight.updatedAt / 1000),
         })
         .run();
     }
