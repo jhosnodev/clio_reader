@@ -72,6 +72,15 @@ export {
   importAnnotationsFromMarkdown,
   readAnnotationMarkdownMeta,
 } from './annotation-markdown.js';
+export {
+  importAnnotationsMarkdownFile,
+  resolveImportTargetBook,
+} from './annotation-markdown-import.js';
+export type {
+  AnnotationsImportRepository,
+  ImportAnnotationsOutcome,
+  ImportTargetBook,
+} from './annotation-markdown-import.js';
 export type {
   AnnotationMarkdownExportOptions,
   AnnotationMarkdownLabels,

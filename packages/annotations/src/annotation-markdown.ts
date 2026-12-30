@@ -51,7 +51,7 @@ export interface AnnotationMarkdownMeta {
 }
 
 export function readAnnotationMarkdownMeta(md: string): AnnotationMarkdownMeta {
-  const norm = md.replace(/\r\n/g, '\n');
+  const norm = stripBom(md).replace(/\r\n/g, '\n');
   if (!norm.startsWith('---\n')) {
     return { version: null, bookId: null, bookTitle: null, bookFormat: null, fileHash: null };
   }
@@ -95,9 +95,18 @@ function safeJson(obj: unknown): string {
   return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
 }
 
+function stripBom(text: string): string {
+  return text.startsWith('\uFEFF') ? text.slice(1) : text;
+}
+
+/** Evita que texto del usuario en la parte legible abra un comentario HTML. */
+function neutralizeComments(text: string): string {
+  return text.replace(/<!--/g, '<\\!--');
+}
+
 function normalizeSelectedText(text?: string): string {
   if (!text) return '';
-  return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return neutralizeComments(text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
 }
 
 function quoteSelectedText(text: string): string {
@@ -112,16 +121,31 @@ function indentContinuation(text: string): string {
   return normalizeSelectedText(text).trim().split('\n').join('\n  ');
 }
 
-function extractClioBlocks(
-  md: string,
-): Array<{ type: 'highlight' | 'note' | 'bookmark'; json: string }> {
-  const blocks: Array<{ type: 'highlight' | 'note' | 'bookmark'; json: string }> = [];
-  const regex = /<!--\s*clio:(highlight|note|bookmark)\s+(\{[\s\S]*?\})\s*-->/gi;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(md)) !== null) {
-    blocks.push({ type: match[1] as 'highlight' | 'note' | 'bookmark', json: match[2] ?? '{}' });
+type ClioBlockType = 'highlight' | 'note' | 'bookmark';
+
+const CLIO_BLOCK_TYPES: readonly string[] = ['highlight', 'note', 'bookmark'];
+const CLIO_BLOCK = /<!--\s*clio:([a-z]+)\s+((?:(?!<!--)[\s\S])*?)-->/gi;
+const CLIO_BLOCK_OPENING = /<!--\s*clio:(highlight|note|bookmark)\b/gi;
+
+/**
+ * Bloques `<!-- clio:tipo {json} -->` completos. Un comentario termina en el
+ * primer `-->` (el JSON exportado escapa `<` y `>`), así un bloque dañado no
+ * arrastra al siguiente. `unclosed` cuenta los que se abren sin cerrarse.
+ */
+function extractClioBlocks(md: string): {
+  readonly blocks: ReadonlyArray<{ readonly type: ClioBlockType; readonly json: string }>;
+  readonly unclosed: number;
+} {
+  const blocks: Array<{ type: ClioBlockType; json: string }> = [];
+  let closedKnown = 0;
+  for (const match of md.matchAll(CLIO_BLOCK)) {
+    const type = (match[1] ?? '').toLowerCase();
+    if (!CLIO_BLOCK_TYPES.includes(type)) continue;
+    closedKnown++;
+    blocks.push({ type: type as ClioBlockType, json: (match[2] ?? '').trim() });
   }
-  return blocks;
+  const opened = [...md.matchAll(CLIO_BLOCK_OPENING)].length;
+  return { blocks, unclosed: Math.max(0, opened - closedKnown) };
 }
 
 function isPlainObject(obj: unknown): obj is Record<string, unknown> {
@@ -220,75 +244,55 @@ export function importAnnotationsFromMarkdown(
   md: string,
   bookId: string,
 ): { data: unknown; result: AnnotationMarkdownImportResult; meta: AnnotationMarkdownMeta } {
-  const blocks = extractClioBlocks(md);
+  const { blocks, unclosed } = extractClioBlocks(stripBom(md));
   const meta = readAnnotationMarkdownMeta(md);
-  let result: AnnotationMarkdownImportResult = {
-    bookmarksImported: 0,
-    notesImported: 0,
-    highlightsImported: 0,
-    skipped: 0,
-    unresolved: 0,
-  };
+  let skipped = unclosed;
+  let unresolved = 0;
 
   const bookmarks: Bookmark[] = [];
   const notes: Note[] = [];
   const highlights: Highlight[] = [];
 
-  if (blocks.length === 0) {
-    return {
-      data: {
-        version: 1,
-        bookId,
-        bookmarks: [],
-        notes: [],
-        highlights: [],
-        exportedAt: Date.now(),
-      },
-      result: {
-        bookmarksImported: 0,
-        notesImported: 0,
-        highlightsImported: 0,
-        skipped: 0,
-        unresolved: 0,
-      },
-      meta,
-    };
-  }
-
   // El libro destino es autoritativo: cada anotación se remapea a `bookId`
   // para permitir importar un archivo de otro libro (fallback por desajuste).
   for (const b of blocks) {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(b.json);
-      if (b.type === 'highlight') {
-        const h = normalizeHighlight(parsed, bookId);
-        const v = validateHighlightForExport(h);
-        if (v.valid) {
-          highlights.push(h as Highlight);
-        } else {
-          result = { ...result, skipped: result.skipped + 1 };
-        }
-      } else if (b.type === 'note') {
-        const n = normalizeNote(parsed, bookId);
-        const v = validateNoteForExport(n);
-        if (v.valid) {
-          notes.push(n as Note);
-        } else {
-          result = { ...result, skipped: result.skipped + 1 };
-        }
-      } else if (b.type === 'bookmark') {
-        const bm = normalizeBookmark(parsed, bookId);
-        const v = validateBookmarkForExport(bm);
-        if (v.valid) {
-          bookmarks.push(bm as Bookmark);
-        } else {
-          result = { ...result, skipped: result.skipped + 1 };
-        }
-      }
+      parsed = JSON.parse(b.json);
     } catch {
-      result = { ...result, skipped: result.skipped + 1 };
+      skipped++;
+      continue;
     }
+    if (!isPlainObject(parsed)) {
+      skipped++;
+      continue;
+    }
+    const located = asReaderLocator(b.type === 'highlight' ? parsed.locatorStart : parsed.locator);
+    let accepted: boolean;
+    if (b.type === 'highlight') {
+      const h = normalizeHighlight(parsed, bookId);
+      accepted = validateHighlightForExport(h).valid;
+      if (accepted) highlights.push(h as Highlight);
+    } else if (b.type === 'note') {
+      const n = normalizeNote(parsed, bookId);
+      accepted = validateNoteForExport(n).valid;
+      if (accepted) notes.push(n as Note);
+    } else {
+      const bm = normalizeBookmark(parsed, bookId);
+      accepted = validateBookmarkForExport(bm).valid;
+      if (accepted) bookmarks.push(bm as Bookmark);
+    }
+    if (!accepted) skipped++;
+    else if (!located) unresolved++;
   }
+
+  const result: AnnotationMarkdownImportResult = {
+    bookmarksImported: bookmarks.length,
+    notesImported: notes.length,
+    highlightsImported: highlights.length,
+    skipped,
+    unresolved,
+  };
 
   return {
     data: {
@@ -299,12 +303,7 @@ export function importAnnotationsFromMarkdown(
       highlights,
       exportedAt: Date.now(),
     },
-    result: {
-      ...result,
-      bookmarksImported: bookmarks.length,
-      notesImported: notes.length,
-      highlightsImported: highlights.length,
-    },
+    result,
     meta,
   };
 }
