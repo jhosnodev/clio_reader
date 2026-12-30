@@ -35,6 +35,8 @@ import {
   exportAnnotations,
   exportAnnotationsToMarkdown,
   importAnnotationsMarkdownFile,
+  annotationPositionKey,
+  formatLocatorLabel,
 } from '@clio-reader/annotations';
 import { bridgeExtras } from '../bridges/bridge-singleton';
 import { NotesExportDialog } from './NotesExportDialog';
@@ -49,7 +51,6 @@ import {
   annotationMarkdownLabels,
   formatDate,
   formatRelativeDate,
-  translate,
   type MessageKey,
   type Locale,
 } from '@clio-reader/i18n';
@@ -1214,7 +1215,7 @@ function BookmarksView({
                 <div style={S.bookmarkMeta}>
                   {bookmark.label && <span>{bookmark.label}</span>}
                   {bookmark.label && <span style={S.bookmarkDot}>·</span>}
-                  <span>{fmtLocator(bookmark.locator, locale)}</span>
+                  <span>{formatLocatorLabel(bookmark.locator, locale)}</span>
                   <span style={S.bookmarkDot}>·</span>
                   <span>{fmtDate(bookmark.createdAt, locale)}</span>
                 </div>
@@ -1254,25 +1255,6 @@ function BookmarksView({
 
 type NotesSort = 'date-desc' | 'date-asc' | 'position';
 
-function fmtLocator(locator: ReaderLocator, locale: Locale): string {
-  switch (locator.format) {
-    case 'epub':
-      if (typeof locator.progression === 'number') {
-        return `${Math.round(locator.progression * 100)}%`;
-      }
-      return locator.href || 'EPUB';
-    case 'pdf':
-    case 'cbz':
-      return translate(locale, 'library.locator.page', { page: locator.page ?? 0 });
-    case 'md':
-      if (locator.href) return locator.href;
-      if (typeof locator.offset === 'number') {
-        return translate(locale, 'library.locator.offset', { offset: locator.offset });
-      }
-      return 'Markdown';
-  }
-}
-
 function ImportNoticeBanner({
   notice,
   onDismiss,
@@ -1309,20 +1291,6 @@ interface AnnotationItem {
   readonly body?: string;
   readonly color?: string;
   readonly createdAt: number;
-}
-
-/** Clave de posición ordenable que combina progreso de libro y ancla en el capítulo. */
-function annotationPositionKey(locator: ReaderLocator): number {
-  let base = 0;
-  if ('progression' in locator && locator.progression !== undefined) {
-    base = locator.progression;
-  } else if ('positionOrder' in locator && locator.positionOrder !== undefined) {
-    base = locator.positionOrder;
-  } else if ('page' in locator && locator.page !== undefined) {
-    base = locator.page;
-  }
-  const anchor = 'anchor' in locator ? locator.anchor : undefined;
-  return base * 1_000_000 + (anchor?.start ?? 0);
 }
 
 function sortAnnotationItems(items: readonly AnnotationItem[], sort: NotesSort): AnnotationItem[] {
@@ -1795,7 +1763,7 @@ function NotesView({
                   <div style={S.bookmarkMeta}>
                     <span>{bookTitle(item.bookId)}</span>
                     <span style={S.bookmarkDot}>·</span>
-                    <span>{fmtLocator(item.locator, locale)}</span>
+                    <span>{formatLocatorLabel(item.locator, locale)}</span>
                     <span style={S.bookmarkDot}>·</span>
                     <span>{fmtDate(item.createdAt, locale)}</span>
                   </div>

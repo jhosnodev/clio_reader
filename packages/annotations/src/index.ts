@@ -88,3 +88,4 @@ export type {
   AnnotationMarkdownImportResult,
   AnnotationMarkdownMeta,
 } from './annotation-markdown.js';
+export { annotationPositionKey, formatLocatorLabel } from './annotation-position.js';
