@@ -357,7 +357,7 @@ function setUIState(state: UIState): void {
 
   if (loading) loading.style.display = state.type === 'loading' ? 'flex' : 'none';
   if (error) error.style.display = state.type === 'error' ? 'flex' : 'none';
-  if (page) page.style.display = state.type === 'content' ? 'block' : 'none';
+  if (page) page.style.display = state.type === 'content' ? '' : 'none';
   if (bar) bar.style.display = state.type === 'content' ? 'flex' : 'none';
   if (foot) foot.style.display = state.type === 'content' ? 'flex' : 'none';
 
