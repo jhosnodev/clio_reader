@@ -914,6 +914,96 @@ function cancelScrollSettle(): void {
   }
 }
 
+interface ReadingAnchor {
+  readonly node: Text;
+  readonly offset: number;
+  readonly top: number;
+}
+
+const READING_ANCHOR_PROBE_PX = 240;
+const READING_ANCHOR_STEP_PX = 12;
+
+let lastReadingAnchor: ReadingAnchor | null = null;
+let readingAnchorFrame = 0;
+let readingPositionQueue: Promise<void> = Promise.resolve();
+
+function textOffsetTop(node: Text, offset: number): number | null {
+  if (node.length === 0) return null;
+  const start = Math.min(Math.max(offset, 0), node.length - 1);
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, start + 1);
+  const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  return rect.height > 0 || rect.width > 0 ? rect.top : null;
+}
+
+function captureReadingAnchor(scroll: HTMLElement): ReadingAnchor | null {
+  const page = document.getElementById('page');
+  if (!page || !currentReaderDoc?.capabilities.reflowable) return null;
+  const scrollRect = scroll.getBoundingClientRect();
+  const pageRect = page.getBoundingClientRect();
+  const x = Math.min(
+    Math.max(scrollRect.left + scrollRect.width / 2, pageRect.left + 1),
+    pageRect.right - 1,
+  );
+  const limit = Math.min(scrollRect.height, READING_ANCHOR_PROBE_PX);
+  for (let dy = 4; dy < limit; dy += READING_ANCHOR_STEP_PX) {
+    const position = document.caretRangeFromPoint(x, scrollRect.top + dy);
+    const node = position?.startContainer;
+    if (!(node instanceof Text) || !page.contains(node) || !node.textContent?.trim()) continue;
+    const top = textOffsetTop(node, position!.startOffset);
+    if (top === null) continue;
+    return { node, offset: position!.startOffset, top: top - scrollRect.top };
+  }
+  return null;
+}
+
+function restoreReadingAnchor(scroll: HTMLElement, anchor: ReadingAnchor): void {
+  if (!anchor.node.isConnected) return;
+  const top = textOffsetTop(anchor.node, anchor.offset);
+  if (top === null) return;
+  const delta = top - scroll.getBoundingClientRect().top - anchor.top;
+  if (Math.abs(delta) >= 1) scroll.scrollTop += delta;
+}
+
+function rememberReadingAnchor(): void {
+  if (readingAnchorFrame) return;
+  readingAnchorFrame = requestAnimationFrame(() => {
+    readingAnchorFrame = 0;
+    const scroll = document.getElementById('r-scroll');
+    lastReadingAnchor = scroll ? captureReadingAnchor(scroll) : null;
+  });
+}
+
+/** Aplica un cambio de layout (tipografía, márgenes) sin mover el texto que se
+ *  estaba leyendo: la línea del borde superior sigue en el mismo sitio. */
+function keepReadingPosition(change: () => void | Promise<void>): Promise<void> {
+  readingPositionQueue = readingPositionQueue.then(async () => {
+    const scroll = document.getElementById('r-scroll');
+    const anchor = scroll ? captureReadingAnchor(scroll) : null;
+    cancelScrollSettle();
+    try {
+      await change();
+    } finally {
+      if (scroll && anchor) {
+        restoreReadingAnchor(scroll, anchor);
+        lastReadingAnchor = anchor;
+        refreshProgressFromScroll();
+        scheduleContinuousTick();
+        scheduleLocatorRefresh();
+      }
+    }
+  });
+  return readingPositionQueue;
+}
+
+function restoreAfterViewportResize(): void {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll || !lastReadingAnchor) return;
+  restoreReadingAnchor(scroll, lastReadingAnchor);
+  scheduleContinuousTick();
+}
+
 async function updateChapterInfo(readerDoc: ReaderDocument): Promise<void> {
   const btnPrev = document.getElementById('prev-page') as HTMLButtonElement | null;
   const btnNext = document.getElementById('next-page') as HTMLButtonElement | null;
@@ -1042,13 +1132,23 @@ function setupProgressBar(readerDoc: ReaderDocument, preferences: ReaderPreferen
       progressBar?.notify();
       scheduleLocatorRefresh();
       scheduleContinuousTick();
+      rememberReadingAnchor();
       hideSelectionWidget();
     },
     { passive: true },
   );
 
   if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(() => progressBar?.notify());
+    let viewportWidth = scroll.clientWidth;
+    let viewportHeight = scroll.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (scroll.clientWidth !== viewportWidth || scroll.clientHeight !== viewportHeight) {
+        viewportWidth = scroll.clientWidth;
+        viewportHeight = scroll.clientHeight;
+        restoreAfterViewportResize();
+      }
+      progressBar?.notify();
+    });
     observer.observe(scroll);
     const content = document.getElementById('page');
     if (content) observer.observe(content);
@@ -1539,10 +1639,7 @@ function setupSettings(): void {
     btn.addEventListener('click', () => {
       const fontFamily = (btn as HTMLElement).dataset.f === 'serif' ? 'serif' : 'sans';
       currentPreferences = { ...currentPreferences, fontFamily };
-      applySettingsToDom();
-      if (currentReaderDoc) {
-        void refreshReaderStyle(currentReaderDoc, currentPreferences);
-      }
+      applyLayoutPreferences({ refreshStyle: true });
       sendPreferencesToHost();
     });
   });
@@ -1554,7 +1651,7 @@ function setupSettings(): void {
         ...currentPreferences,
         fontScale: stepFontScale(currentPreferences.fontScale, -1),
       };
-      applySettingsToDom();
+      applyLayoutPreferences({ refreshStyle: false });
       sendPreferencesToHost();
     });
   }
@@ -1564,7 +1661,7 @@ function setupSettings(): void {
         ...currentPreferences,
         fontScale: stepFontScale(currentPreferences.fontScale, 1),
       };
-      applySettingsToDom();
+      applyLayoutPreferences({ refreshStyle: false });
       sendPreferencesToHost();
     });
   }
@@ -1574,7 +1671,7 @@ function setupSettings(): void {
     btn.addEventListener('click', () => {
       const lineHeight = parseFloat((btn as HTMLElement).dataset.lh ?? '1.75');
       currentPreferences = { ...currentPreferences, lineHeight };
-      applySettingsToDom();
+      applyLayoutPreferences({ refreshStyle: false });
       sendPreferencesToHost();
     });
   });
@@ -1585,10 +1682,7 @@ function setupSettings(): void {
     const applyMargin = (persist: boolean) => {
       const margin = marginToPx(Number(marginInput.value));
       currentPreferences = { ...currentPreferences, margin };
-      applySettingsToDom();
-      if (currentReaderDoc) {
-        void refreshReaderStyle(currentReaderDoc, currentPreferences);
-      }
+      applyLayoutPreferences({ refreshStyle: true });
       if (persist) sendPreferencesToHost();
     };
 
@@ -1597,6 +1691,15 @@ function setupSettings(): void {
   }
 
   applySettingsToDom();
+}
+
+function applyLayoutPreferences(options: { readonly refreshStyle: boolean }): void {
+  void keepReadingPosition(async () => {
+    applySettingsToDom();
+    if (options.refreshStyle && currentReaderDoc) {
+      await refreshReaderStyle(currentReaderDoc, currentPreferences);
+    }
+  });
 }
 
 /* ==========================================================================
