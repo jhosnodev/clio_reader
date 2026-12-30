@@ -34,6 +34,7 @@ import {
 import { buildPaletteCss } from '@clio-reader/themes';
 import {
   getResumePositionOrder,
+  getResumePageScroll,
   getResumeScrollRatio,
   locatorToPercent,
   parseLocator,
@@ -406,7 +407,7 @@ export function ReaderScreen({
         (savedLocator.format === 'pdf' || savedLocator.format === 'cbz') &&
         typeof savedLocator.page === 'number'
       ) {
-        resumeJs = `if (window.__goToPage) { window.__goToPage(${savedLocator.page}); }`;
+        resumeJs = `if (window.__goToPage) { window.__goToPage(${savedLocator.page}, ${JSON.stringify(getResumePageScroll(savedLocator) ?? null)}); }`;
       }
 
       const paletteCss = buildPaletteCss(paletteId, paletteMode);

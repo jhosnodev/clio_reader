@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ReaderLocator } from '@clio-reader/domain';
 
-import { locatorToPercent, progressPercent, withProgression } from '../src/progress.js';
+import {
+  getResumePageScroll,
+  locatorToPercent,
+  progressPercent,
+  withPageScroll,
+  withProgression,
+} from '../src/progress.js';
 
 describe('withProgression', () => {
   it('stores the clamped book fraction on the locator', () => {
@@ -16,5 +22,28 @@ describe('withProgression', () => {
     const locator = withProgression({ format: 'cbz', page: 2 }, footer / 100);
     expect(footer).toBe(100);
     expect(Math.round(locatorToPercent(locator) * 100)).toBe(Math.round(footer));
+  });
+});
+
+describe('page scroll for fixed-layout locators', () => {
+  it('stores a rounded, non-negative scrollY on PDF and CBZ locators', () => {
+    expect(withPageScroll({ format: 'pdf', page: 1 }, 120.6)).toEqual({
+      format: 'pdf',
+      page: 1,
+      scrollY: 121,
+    });
+    expect(withPageScroll({ format: 'cbz', page: 1 }, -5)).toMatchObject({ scrollY: 0 });
+  });
+
+  it('leaves reflowable locators untouched', () => {
+    const locator: ReaderLocator = { format: 'epub', href: 'c1.xhtml' };
+    expect(withPageScroll(locator, 300)).toBe(locator);
+    expect(getResumePageScroll(locator)).toBeUndefined();
+  });
+
+  it('reads the saved scrollY back', () => {
+    expect(getResumePageScroll({ format: 'pdf', page: 2, scrollY: 171 })).toBe(171);
+    expect(getResumePageScroll({ format: 'pdf', page: 2 })).toBeUndefined();
+    expect(getResumePageScroll(undefined)).toBeUndefined();
   });
 });

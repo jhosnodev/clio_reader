@@ -34,6 +34,7 @@ import {
 } from '@clio-reader/reader-core';
 import {
   getResumePositionOrder,
+  getResumePageScroll,
   getResumeScrollRatio,
   locatorToPercent,
   parseLocator,
@@ -264,7 +265,7 @@ export function ReaderView({
           typeof resumeLocator.page === 'number'
         ) {
           await wv?.executeJavaScript(
-            `window.__goToPage && window.__goToPage(${resumeLocator.page})`,
+            `window.__goToPage && window.__goToPage(${resumeLocator.page}, ${JSON.stringify(getResumePageScroll(resumeLocator) ?? null)})`,
           );
         }
 

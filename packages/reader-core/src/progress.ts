@@ -66,6 +66,21 @@ export function withScrollRatio(locator: ReaderLocator, ratio: number): ReaderLo
   return { ...locator, scrollRatio: clamp01(ratio) };
 }
 
+/** Scroll vertical (px) dentro de la página guardado en locators de PDF/CBZ. */
+export function getResumePageScroll(locator?: ReaderLocator): number | undefined {
+  if (!locator) return undefined;
+  if (locator.format !== 'pdf' && locator.format !== 'cbz') return undefined;
+  if (typeof locator.scrollY !== 'number' || !Number.isFinite(locator.scrollY)) return undefined;
+  return Math.max(0, locator.scrollY);
+}
+
+/** Añade el scroll vertical dentro de la página a locators de PDF/CBZ. */
+export function withPageScroll(locator: ReaderLocator, scrollY: number): ReaderLocator {
+  if (locator.format !== 'pdf' && locator.format !== 'cbz') return locator;
+  if (!Number.isFinite(scrollY)) return locator;
+  return { ...locator, scrollY: Math.max(0, Math.round(scrollY)) };
+}
+
 export function withProgression(locator: ReaderLocator, progression: number): ReaderLocator {
   if (!Number.isFinite(progression)) return locator;
   return { ...locator, progression: clamp01(progression) };

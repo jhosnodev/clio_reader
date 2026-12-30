@@ -3,6 +3,8 @@ export {
   locatorToPercent,
   getResumeScrollRatio,
   progressPercent,
+  getResumePageScroll,
+  withPageScroll,
   withProgression,
   withScrollRatio,
   isSameDocumentPosition,

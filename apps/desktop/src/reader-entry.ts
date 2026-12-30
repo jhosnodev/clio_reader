@@ -81,6 +81,7 @@ import {
   parseLocator,
   progressPercent,
   withProgression,
+  withPageScroll,
   withScrollRatio,
 } from './components/reader-progress';
 import type { WebviewTheme } from './reader-prefs';
@@ -1224,9 +1225,12 @@ async function syncLocator(): Promise<void> {
 /** Añade la posición vertical al locator cuando el formato es reflowable. */
 function composeCurrentLocator(locator: ReaderLocator): ReaderLocator {
   const ratio = readScrollRatio();
+  const scroll = document.getElementById('r-scroll');
   const positioned = currentReaderDoc?.capabilities.reflowable
     ? withScrollRatio(locator, ratio)
-    : locator;
+    : scroll
+      ? withPageScroll(locator, scroll.scrollTop)
+      : locator;
   const position = progressBar?.position();
   if (!position || position.chapterCount <= 0) return positioned;
   return withProgression(
@@ -1248,7 +1252,7 @@ function scheduleLocatorRefresh(): void {
 }
 
 async function refreshLocatorPosition(): Promise<void> {
-  if (!currentReaderDoc?.capabilities.reflowable) return;
+  if (!currentReaderDoc) return;
   currentLocator = JSON.stringify(composeCurrentLocator(await currentReaderDoc.getLocator()));
   refreshBookmarkButton();
 }
@@ -2423,7 +2427,7 @@ declare global {
     __bookmarkSaved?: () => void;
     __bookmarkError?: (message: string) => void;
     __goToChapter?: (idx: number, restoreRatio?: number, locatorJson?: string) => Promise<void>;
-    __goToPage?: (page: number) => Promise<void>;
+    __goToPage?: (page: number, scrollY?: number | null) => Promise<void>;
     __getCurrentLocator?: () => string | undefined;
     __updateRank?: (rank: number) => void;
     __clioHandleBack?: () => void;
@@ -3394,13 +3398,20 @@ async function main(): Promise<void> {
     };
 
     /* --- Go to page (PDF/CBZ resume from host) --- */
-    window.__goToPage = async (page: number) => {
+    window.__goToPage = async (page: number, scrollY?: number | null) => {
       if (!currentReaderDoc) return;
       const goToPage = (currentReaderDoc as unknown as Record<string, unknown>).goToPage as
         ((i: number) => Promise<ReaderLocator>) | undefined;
       if (typeof goToPage !== 'function') return;
       await goToPage.call(currentReaderDoc, page - 1);
       await renderChapter(currentReaderDoc, currentPreferences);
+      const scroll = document.getElementById('r-scroll');
+      if (scroll && typeof scrollY === 'number' && Number.isFinite(scrollY)) {
+        scroll.scrollTop = Math.min(
+          Math.max(scrollY, 0),
+          scroll.scrollHeight - scroll.clientHeight,
+        );
+      }
       await syncLocator();
     };
 

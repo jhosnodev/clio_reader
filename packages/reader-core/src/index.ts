@@ -22,6 +22,8 @@ export {
   getResumePositionOrder,
   locatorToPercent,
   getResumeScrollRatio,
+  getResumePageScroll,
+  withPageScroll,
   withProgression,
   withScrollRatio,
   isSameDocumentPosition,
