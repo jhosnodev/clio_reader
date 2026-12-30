@@ -643,7 +643,7 @@ function Rail({
         {showLanguagePicker && (
           <div style={S.palettePopover}>
             <div style={S.palettePopoverTitle}>{t('library.rail.language')}</div>
-            <div style={S.paletteGrid}>
+            <div style={S.languageOptions}>
               {(
                 [
                   { id: 'es', label: 'Español' },
@@ -652,14 +652,12 @@ function Rail({
               ).map((option) => (
                 <button
                   key={option.id}
+                  aria-pressed={locale === option.id}
                   style={{
-                    ...S.paletteSwatch,
+                    ...S.languageOption,
                     background: palette.dark['ink-950'],
                     borderColor: locale === option.id ? palette.dark.gold : 'transparent',
                     color: palette.dark.gold,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: '8px 10px',
                   }}
                   onClick={() => {
                     onSetLocale(option.id);
@@ -3004,6 +3002,24 @@ const S: Record<string, React.CSSProperties> = {
     display: 'grid',
     gridTemplateColumns: 'repeat(5, 1fr)',
     gap: 8,
+  },
+  languageOptions: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+  },
+  languageOption: {
+    width: '100%',
+    padding: '8px 12px',
+    borderRadius: 8,
+    border: '2px solid transparent',
+    fontFamily: 'inherit',
+    fontSize: 13,
+    fontWeight: 600,
+    textAlign: 'left',
+    whiteSpace: 'nowrap',
+    cursor: 'pointer',
+    transition: '.15s',
   },
   paletteSwatch: {
     width: 32,
