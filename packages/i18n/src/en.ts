@@ -214,6 +214,7 @@ export const en = {
   'reader.toc.empty': 'No table of contents available.',
   'reader.toc.loadError': 'Error loading the table of contents.',
   'reader.toc.openFailed': 'That chapter could not be opened',
+  'reader.bookmark.add': 'Add bookmark',
   'reader.bookmark.added': 'Bookmark added',
   'reader.bookmark.removed': 'Bookmark removed',
   'reader.info.cover': 'Cover',
