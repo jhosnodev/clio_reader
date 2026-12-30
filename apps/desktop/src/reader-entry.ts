@@ -78,6 +78,8 @@ import {
 import {
   isSameDocumentPosition,
   parseLocator,
+  progressPercent,
+  withProgression,
   withScrollRatio,
 } from './components/reader-progress';
 import type { WebviewTheme } from './reader-prefs';
@@ -974,7 +976,8 @@ async function refreshReaderStyle(
 let progressBar: ProgressBarController | null = null;
 
 function readScrollRatio(): number {
-  if (!currentReaderDoc?.capabilities.reflowable) return 0;
+  if (!currentReaderDoc) return 0;
+  if (!currentReaderDoc.capabilities.reflowable) return 1;
   const scroll = document.getElementById('r-scroll');
   if (!scroll) return 0;
   if (continuous) {
@@ -1110,8 +1113,16 @@ async function syncLocator(): Promise<void> {
 
 /** Añade la posición vertical al locator cuando el formato es reflowable. */
 function composeCurrentLocator(locator: ReaderLocator): ReaderLocator {
-  if (!currentReaderDoc?.capabilities.reflowable) return locator;
-  return withScrollRatio(locator, readScrollRatio());
+  const ratio = readScrollRatio();
+  const positioned = currentReaderDoc?.capabilities.reflowable
+    ? withScrollRatio(locator, ratio)
+    : locator;
+  const position = progressBar?.position();
+  if (!position || position.chapterCount <= 0) return positioned;
+  return withProgression(
+    positioned,
+    progressPercent(position.chapterIndex, position.chapterCount, ratio) / 100,
+  );
 }
 
 let locatorRefreshTimer: ReturnType<typeof setTimeout> | null = null;

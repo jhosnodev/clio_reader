@@ -66,6 +66,11 @@ export function withScrollRatio(locator: ReaderLocator, ratio: number): ReaderLo
   return { ...locator, scrollRatio: clamp01(ratio) };
 }
 
+export function withProgression(locator: ReaderLocator, progression: number): ReaderLocator {
+  if (!Number.isFinite(progression)) return locator;
+  return { ...locator, progression: clamp01(progression) };
+}
+
 function chapterKeyOf(positionOrder: number | undefined, href: string | undefined): string {
   if (typeof positionOrder === 'number') return `#${positionOrder}`;
   return href ?? '';
