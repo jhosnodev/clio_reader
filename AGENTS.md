@@ -684,6 +684,7 @@ test: add integration tests for progress persistence
 | Clio Feedback Core            | `documentation/features/16-clio-feedback-core.md`                 |
 | Continuous Release            | `documentation/features/17-continuous-release.md`                 |
 | Plugin Obsidian (F-010)       | `documentation/features/18-plugin-obsidian.md`                    |
+| Feedback remoto y errores     | `documentation/features/19-feedback-remoto.md`                    |
 | Cover optimization            | `documentation/features/cover-image-optimization.md`              |
 
 ## 19. Plataformas objetivo
@@ -806,6 +807,7 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
 ### Clio Feedback Core (Fase 10)
 
 Spec: `documentation/features/16-clio-feedback-core.md`
+Guía de despliegue/envío remoto: `documentation/features/19-feedback-remoto.md`
 Defaults aprobados: Worker+D1, installation ID persistente, retención 180 días,
 sin adjuntos v1, revisor manual, sin notificaciones v1 (spec §0.1).
 

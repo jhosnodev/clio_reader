@@ -95,6 +95,9 @@ aprobado en §0.1; se revisan solo si el costo o el volumen real lo exigen.
 
 ### Qué falta explícito (no bloquea el commit)
 
+> Pasos para desplegar el Worker, activar el envío en desktop/mobile y la
+> propuesta de reporte de errores: [`19-feedback-remoto.md`](19-feedback-remoto.md).
+
 **Cobertura de tests actual (74 en verde):** dominio, servicio, contexto, sync,
 transporte, worker (handler/validate), lógica del panel, bridge desktop y cola
 `LocalRepository`.
