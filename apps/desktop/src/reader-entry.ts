@@ -44,6 +44,7 @@ import {
   webviewThemeFor,
 } from './reader-prefs';
 import { createProgressBar } from './reader-progress-controller';
+import { createWheelPager, scrollCommandForKey, wheelDeltaPx } from './reader-scroll';
 import type { ProgressBarController } from './reader-progress-controller';
 import { createSelectionGate } from './reader-selection-gate';
 import type { SelectionGate } from './reader-selection-gate';
@@ -758,7 +759,7 @@ async function renderChapter(
 
   if (!readerDoc.getCurrentChapterContent) {
     continuous = null;
-    await renderFixedLayoutPage(readerDoc, contentEl);
+    await renderFixedLayoutPage(readerDoc, contentEl, restoreRatio);
     return;
   }
 
@@ -803,6 +804,7 @@ function revokeFixedPageBlobUrls(): void {
 async function renderFixedLayoutPage(
   readerDoc: ReaderDocument,
   contentEl: HTMLElement,
+  pageScrollRatio?: number,
 ): Promise<void> {
   const doc = readerDoc as unknown as Record<string, unknown>;
   const renderPage = doc.renderPage as
@@ -838,10 +840,13 @@ async function renderFixedLayoutPage(
     img.alt = t('reader.pageAlt');
     img.src = blobUrl;
     contentEl.append(img);
+    await img.decode().catch(() => undefined);
   } else {
     throw new ReaderError(t('reader.error.noRender'));
   }
 
+  if (scroll && typeof pageScrollRatio === 'number') applyScrollRatio(scroll, pageScrollRatio);
+  wheelPager.reset();
   await updateChapterInfo(readerDoc);
 }
 
@@ -1183,12 +1188,13 @@ async function seekPage(
   readerDoc: ReaderDocument,
   preferences: ReaderPreferences,
   pageIndex: number,
+  pageScrollRatio?: number,
 ): Promise<void> {
   const goToPage = (readerDoc as unknown as Record<string, unknown>).goToPage as
     ((i: number) => Promise<ReaderLocator>) | undefined;
   if (!goToPage) return;
   await goToPage.call(readerDoc, pageIndex);
-  await renderChapter(readerDoc, preferences);
+  await renderChapter(readerDoc, preferences, pageScrollRatio);
   await syncLocator();
 }
 
@@ -1251,11 +1257,16 @@ async function navigateChapter(
   readerDoc: ReaderDocument,
   preferences: ReaderPreferences,
   direction: 'next' | 'previous',
+  pageScrollRatio?: number,
 ): Promise<void> {
   try {
     if (direction === 'next') await readerDoc.goNext();
     else await readerDoc.goPrevious();
-    await renderChapter(readerDoc, preferences);
+    await renderChapter(
+      readerDoc,
+      preferences,
+      readerDoc.capabilities.reflowable ? undefined : pageScrollRatio,
+    );
     await syncLocator();
     await updateTocCurrent(readerDoc);
   } catch (error) {
@@ -1278,26 +1289,8 @@ function setupKeyboardNavigation(): void {
   window.addEventListener('keydown', handleKeyboardNavigation);
 }
 
-type KeyboardDirection = 'up' | 'down' | 'left' | 'right';
-
-function keyboardDirectionForKey(key: string): KeyboardDirection | null {
-  switch (key) {
-    case 'ArrowUp':
-      return 'up';
-    case 'ArrowDown':
-      return 'down';
-    case 'ArrowLeft':
-      return 'left';
-    case 'ArrowRight':
-      return 'right';
-    default:
-      return null;
-  }
-}
-
 function handleKeyboardNavigation(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
 
   const readerDoc = currentReaderDoc;
   if (!readerDoc || keyboardNavBusy) return;
@@ -1309,22 +1302,32 @@ function handleKeyboardNavigation(event: KeyboardEvent): void {
   ) {
     return;
   }
+  const onControl =
+    target instanceof HTMLElement &&
+    Boolean(target.closest('button, a[href], [role="button"], summary'));
 
-  const direction = keyboardDirectionForKey(event.key);
-  if (!direction) return;
+  const command = scrollCommandForKey(event.key, event, onControl);
+  if (!command) return;
 
   event.preventDefault();
 
-  if (direction === 'up' || direction === 'down') {
-    const forward = direction === 'down';
-    if (scrollWithinChapter(forward ? 1 : -1) || readerDoc.capabilities.reflowable) return;
-    void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous');
-    return;
+  switch (command.kind) {
+    case 'step': {
+      const forward = command.direction === 'forward';
+      if (scrollWithinChapter(forward ? 1 : -1) || readerDoc.capabilities.reflowable) return;
+      void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous', forward ? 0 : 1);
+      return;
+    }
+    case 'turn': {
+      const rtl = currentPreferences.readingDirection === 'rtl';
+      const forward = command.direction === 'forward' ? !rtl : rtl;
+      void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous');
+      return;
+    }
+    case 'boundary':
+      void runExclusiveNavigation(() => jumpToBoundary(readerDoc, command.edge, command.scope));
+      return;
   }
-
-  const rtl = currentPreferences.readingDirection === 'rtl';
-  const forward = direction === 'right' ? !rtl : rtl;
-  void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous');
 }
 
 function scrollWithinChapter(delta: 1 | -1): boolean {
@@ -1339,16 +1342,92 @@ function scrollWithinChapter(delta: 1 | -1): boolean {
   return true;
 }
 
-async function runKeyboardNavigation(
+async function jumpToBoundary(
   readerDoc: ReaderDocument,
-  direction: 'next' | 'previous',
+  edge: 'start' | 'end',
+  scope: 'chapter' | 'book',
 ): Promise<void> {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+  if (scope === 'book') {
+    await goToBookBoundary(readerDoc, edge);
+    return;
+  }
+  if (continuous) {
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    const box = sections.find((s) => s.index === sectionIndexAt(sections, scroll.scrollTop));
+    if (box) {
+      const { start, end } = sectionScrollRange(box);
+      scroll.scrollTop = edge === 'start' ? start : Math.max(start, end - scroll.clientHeight);
+      return;
+    }
+  }
+  scroll.scrollTop = edge === 'start' ? 0 : scroll.scrollHeight - scroll.clientHeight;
+}
+
+async function goToBookBoundary(readerDoc: ReaderDocument, edge: 'start' | 'end'): Promise<void> {
+  const ratio = edge === 'start' ? 0 : 1;
+  if (!readerDoc.capabilities.reflowable && readerDoc.getTotalPages) {
+    const total = await readerDoc.getTotalPages();
+    if (total <= 0) return;
+    await seekPage(readerDoc, currentPreferences, edge === 'start' ? 0 : total - 1, ratio);
+    return;
+  }
+  if (!readerDoc.goToChapter || !readerDoc.getChapterCount) return;
+  const count = await readerDoc.getChapterCount();
+  if (count <= 0) return;
+  await readerDoc.goToChapter(edge === 'start' ? 0 : count - 1);
+  await renderChapter(readerDoc, currentPreferences, ratio);
+  await syncLocator();
+  await updateTocCurrent(readerDoc);
+}
+
+async function runExclusiveNavigation(task: () => Promise<void>): Promise<void> {
   keyboardNavBusy = true;
   try {
-    await navigateChapter(readerDoc, currentPreferences, direction);
+    await task();
   } finally {
     keyboardNavBusy = false;
   }
+}
+
+function runKeyboardNavigation(
+  readerDoc: ReaderDocument,
+  direction: 'next' | 'previous',
+  pageScrollRatio?: number,
+): Promise<void> {
+  return runExclusiveNavigation(() =>
+    navigateChapter(readerDoc, currentPreferences, direction, pageScrollRatio),
+  );
+}
+
+const wheelPager = createWheelPager();
+let wheelPagingReady = false;
+
+/** En PDF/CBZ, un gesto de rueda que empieza en el borde de la página la pasa;
+ *  hacia atrás se abre la página anterior por su final. */
+function setupWheelPaging(): void {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll || wheelPagingReady) return;
+  wheelPagingReady = true;
+  scroll.addEventListener(
+    'wheel',
+    (event) => {
+      const readerDoc = currentReaderDoc;
+      if (!readerDoc || readerDoc.capabilities.reflowable || event.ctrlKey) return;
+      const maxScroll = scroll.scrollHeight - scroll.clientHeight;
+      const edges = { atStart: scroll.scrollTop <= 1, atEnd: scroll.scrollTop >= maxScroll - 1 };
+      const delta = wheelDeltaPx(event.deltaY, event.deltaMode, scroll.clientHeight);
+      const result = wheelPager.onWheel(delta, edges, event.timeStamp);
+      if (result === null) return;
+      event.preventDefault();
+      if (result === 'swallow' || keyboardNavBusy) return;
+      const forward = result === 'forward';
+      void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous', forward ? 0 : 1);
+    },
+    { passive: false },
+  );
 }
 
 /* ==========================================================================
@@ -3195,6 +3274,7 @@ async function main(): Promise<void> {
         setUIState({ type: 'content' });
         setupNavigation(currentReaderDoc, currentPreferences);
         setupKeyboardNavigation();
+        setupWheelPaging();
         setupProgressBar(currentReaderDoc, currentPreferences);
         await renderChapter(currentReaderDoc, currentPreferences);
         await syncLocator();
