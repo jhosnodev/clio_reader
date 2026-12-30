@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { handleFeedbackRequest, type HandlerDeps } from '../src/handler.js';
+import {
+  createHandlerDepsFromEnv,
+  handleFeedbackRequest,
+  type HandlerDeps,
+} from '../src/handler.js';
 import { InMemoryRateLimiter } from '../src/rate-limit.js';
 import { InMemoryFeedbackStore } from '../src/store.js';
 
@@ -131,5 +135,28 @@ describe('POST /feedback', () => {
       deps,
     );
     expect(res.status).toBe(405);
+  });
+});
+
+describe('createHandlerDepsFromEnv', () => {
+  const db = {} as Parameters<typeof createHandlerDepsFromEnv>[0]['DB'];
+
+  it('usa FEEDBACK_CORS_ORIGIN para responder el preflight', async () => {
+    const deps = createHandlerDepsFromEnv({ DB: db, FEEDBACK_CORS_ORIGIN: '*' });
+    expect(deps?.corsOrigin).toBe('*');
+    const response = await handleFeedbackRequest(
+      new Request('https://api.example.com/feedback', {
+        method: 'OPTIONS',
+        headers: { origin: 'null', 'access-control-request-method': 'POST' },
+      }),
+      deps!,
+    );
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    expect(response.headers.get('access-control-allow-headers')).toBe('content-type');
+  });
+
+  it('sin la variable no añade cabeceras CORS', () => {
+    expect(createHandlerDepsFromEnv({ DB: db })?.corsOrigin).toBeUndefined();
   });
 });

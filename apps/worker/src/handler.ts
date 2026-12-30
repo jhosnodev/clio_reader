@@ -6,6 +6,7 @@ export interface WorkerEnv {
   readonly DB?: D1LikeDb | undefined;
   readonly FEEDBACK_RATE_LIMIT_PER_INSTALLATION?: string | undefined;
   readonly FEEDBACK_RATE_LIMIT_WINDOW_MINUTES?: string | undefined;
+  readonly FEEDBACK_CORS_ORIGIN?: string | undefined;
 }
 
 type D1LikeDb = ConstructorParameters<typeof D1FeedbackStore>[0];
@@ -58,7 +59,8 @@ export function createHandlerDepsFromEnv(env: WorkerEnv): HandlerDeps | null {
   if (!env.DB) return null;
   const store = new D1FeedbackStore(env.DB);
   const rateLimiter = new InMemoryRateLimiter(parseRateLimitEnv(env));
-  return { store, rateLimiter };
+  const corsOrigin = env.FEEDBACK_CORS_ORIGIN?.trim();
+  return corsOrigin ? { store, rateLimiter, corsOrigin } : { store, rateLimiter };
 }
 
 async function readBodyText(request: Request): Promise<string | null> {
