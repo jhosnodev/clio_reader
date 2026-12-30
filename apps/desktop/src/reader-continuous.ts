@@ -20,6 +20,10 @@ export interface SectionBox {
 
 export type PreloadAction = 'append' | 'prepend' | 'none';
 
+/** scrollTop es entero y los bordes de sección fraccionarios: al saltar al
+ *  inicio de un capítulo el borde puede quedar unas décimas por debajo. */
+export const SECTION_EDGE_TOLERANCE_PX = 1;
+
 function clamp(value: number, min: number, max: number): number {
   if (max < min) return min;
   if (value < min) return min;
@@ -52,7 +56,7 @@ export function initialWindow(
 export function sectionIndexAt(sections: readonly SectionBox[], readingY: number): number {
   if (sections.length === 0) return -1;
   for (const section of sections) {
-    if (readingY < section.end) return section.index;
+    if (readingY < section.end - SECTION_EDGE_TOLERANCE_PX) return section.index;
   }
   return sections[sections.length - 1]!.index;
 }

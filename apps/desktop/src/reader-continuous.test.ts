@@ -64,6 +64,12 @@ describe('sectionIndexAt', () => {
     expect(sectionIndexAt(sections, 399)).toBe(2);
   });
 
+  it('al saltar al inicio de una sección, el redondeo de scrollTop no cae en la anterior', () => {
+    const fractional = [box(0, 0, 110.4), box(1, 110.4, 260)];
+    expect(sectionIndexAt(fractional, 110)).toBe(1);
+    expect(sectionIndexAt(fractional, 109)).toBe(0);
+  });
+
   it('el hueco entre secciones pertenece a la anterior', () => {
     expect(sectionIndexAt(sections, 105)).toBe(0);
     expect(sectionIndexAt(sections, 255)).toBe(1);
