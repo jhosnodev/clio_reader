@@ -9,9 +9,11 @@ import {
   removeBookmarkManaged,
   removeHighlightManaged,
   removeNoteManaged,
+  updateNoteManaged,
 } from '@clio-reader/annotations';
 import type { LibraryRepository } from '@clio-reader/library';
 import { formatDate } from '@clio-reader/i18n';
+import { GeneralNoteModal } from '../components/GeneralNoteModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
 import { useT } from '../i18n';
 
@@ -24,6 +26,7 @@ interface AnnotationItem {
   readonly locatorJson: string;
   readonly createdAt: number;
   readonly preview: string;
+  readonly general: boolean;
 }
 
 interface NotesScreenProps {
@@ -59,6 +62,7 @@ async function loadAnnotations(
           locatorJson: JSON.stringify(n.locator),
           createdAt: n.createdAt,
           preview: n.selectedText ?? n.body,
+          general: n.scope === 'book',
         });
       }
       for (const h of highlights) {
@@ -71,6 +75,7 @@ async function loadAnnotations(
           locatorJson: JSON.stringify(h.locatorStart),
           createdAt: h.createdAt,
           preview: h.selectedText ?? h.note ?? '',
+          general: false,
         });
       }
       for (const b of bookmarks) {
@@ -83,6 +88,7 @@ async function loadAnnotations(
           locatorJson: JSON.stringify(b.locator),
           createdAt: b.createdAt,
           preview: b.label ?? '',
+          general: false,
         });
       }
     }),
@@ -108,6 +114,7 @@ export function NotesScreen({
   const [loading, setLoading] = useState(true);
   const [filterKind, setFilterKind] = useState<'all' | 'note' | 'highlight' | 'bookmark'>('all');
   const [sortOrder, setSortOrder] = useState<'date-desc' | 'date-asc'>('date-desc');
+  const [editingGeneral, setEditingGeneral] = useState<AnnotationItem | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -182,18 +189,47 @@ export function NotesScreen({
 
   const handleOpen = useCallback(
     (item: AnnotationItem): void => {
+      if (item.general) {
+        setEditingGeneral(item);
+        return;
+      }
       const book = books.find((b) => b.id === item.bookId);
       if (book) onOpenBook(book, item.locatorJson);
     },
     [books, onOpenBook],
   );
 
-  const kindLabel = (kind: AnnotationItem['kind']): string =>
-    kind === 'note'
-      ? t('library.kind.note')
-      : kind === 'highlight'
-        ? t('library.notes.highlightLabel')
-        : t('library.kind.bookmark');
+  const handleSaveGeneral = useCallback(
+    async (body: string): Promise<boolean> => {
+      if (!editingGeneral) return false;
+      try {
+        await updateNoteManaged(
+          repository,
+          stripIdPrefix(editingGeneral.id),
+          editingGeneral.bookId,
+          body,
+        );
+        setItems((prev) =>
+          prev.map((i) => (i.id === editingGeneral.id ? { ...i, body, preview: body } : i)),
+        );
+        return true;
+      } catch (err) {
+        console.warn('[mobile] error actualizando nota general:', err);
+        Alert.alert(t('library.notes.general.saveFailed'));
+        return false;
+      }
+    },
+    [editingGeneral, repository, t],
+  );
+
+  const kindLabel = (item: AnnotationItem): string =>
+    item.general
+      ? t('library.notes.general.badge')
+      : item.kind === 'note'
+        ? t('library.kind.note')
+        : item.kind === 'highlight'
+          ? t('library.notes.highlightLabel')
+          : t('library.kind.bookmark');
 
   return (
     <View style={styles.container}>
@@ -260,7 +296,9 @@ export function NotesScreen({
             renderItem={({ item }) => (
               <TouchableOpacity style={styles.card} onPress={() => handleOpen(item)}>
                 <View style={styles.cardTop}>
-                  <Text style={styles.kindBadge}>{kindLabel(item.kind)}</Text>
+                  <Text style={[styles.kindBadge, item.general && styles.generalBadge]}>
+                    {kindLabel(item)}
+                  </Text>
                   <Text style={styles.bookTitle} numberOfLines={1}>
                     {item.bookTitle}
                   </Text>
@@ -289,6 +327,13 @@ export function NotesScreen({
       </View>
 
       <LibraryTabs tab={tab} onTabChange={onTabChange} />
+      <GeneralNoteModal
+        visible={editingGeneral !== null}
+        bookTitle={editingGeneral?.bookTitle ?? ''}
+        initialBody={editingGeneral?.body ?? ''}
+        onSave={handleSaveGeneral}
+        onClose={() => setEditingGeneral(null)}
+      />
     </View>
   );
 }
@@ -372,6 +417,9 @@ const styles = StyleSheet.create({
     color: '#c9a24b',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  generalBadge: {
+    color: '#85b396',
   },
   bookTitle: {
     flex: 1,

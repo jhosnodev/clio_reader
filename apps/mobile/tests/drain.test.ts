@@ -106,6 +106,35 @@ describe('buildUpdatesPushScript', () => {
 });
 
 describe('processDrainPayload', () => {
+  it('crea una nota general del libro cuando el ítem trae scope book', async () => {
+    const repo = createTestRepository();
+    await seedBook(repo);
+
+    const result = await processDrainPayload(
+      {
+        notes: [
+          {
+            key: 'g1',
+            body: 'Sobre todo el libro',
+            locator: JSON.stringify({ format: 'epub', href: 'c4.xhtml', positionOrder: 3 }),
+            scope: 'book',
+          },
+        ],
+      },
+      repo,
+      bookId,
+    );
+
+    expect(result.errors).toEqual([]);
+    const [note] = await repo.listNotes(bookId);
+    expect(note).toMatchObject({
+      scope: 'book',
+      body: 'Sobre todo el libro',
+      locator: { format: 'epub', href: '', progression: 0 },
+    });
+    expect(toNotesView([note!])[0]?.scope).toBe('book');
+  });
+
   it('crea notas desde la cola', async () => {
     const repo = createTestRepository();
     await seedBook(repo);

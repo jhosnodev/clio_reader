@@ -1,6 +1,7 @@
 import {
   createBookmarkManaged,
   createHighlightManaged,
+  createBookNoteManaged,
   createNoteManaged,
   removeBookmarkManaged,
   removeHighlightManaged,
@@ -10,6 +11,7 @@ import {
   listHighlightsManaged,
   listNotesManaged,
 } from '@clio-reader/annotations';
+import type { ReaderLocator } from '@clio-reader/domain';
 import type { LibraryRepository } from '@clio-reader/library';
 
 export interface DrainNoteItem {
@@ -17,6 +19,7 @@ export interface DrainNoteItem {
   readonly body: string;
   readonly locator: string;
   readonly selectedText?: string;
+  readonly scope?: 'book';
 }
 
 export interface DrainNoteUpdateItem {
@@ -54,6 +57,7 @@ export interface ReaderNoteView {
   readonly createdAt: number;
   readonly locator: string;
   readonly selectedText?: string;
+  readonly scope?: 'book';
 }
 
 export interface ReaderHighlightView {
@@ -207,10 +211,14 @@ export async function processDrainPayload(
   for (const item of payload.notes ?? []) {
     noteKeysProcessed.push(item.key);
     try {
-      const locator = JSON.parse(item.locator);
-      await createNoteManaged(repository, bookId, locator, item.body, {
-        ...(item.selectedText !== undefined ? { selectedText: item.selectedText } : {}),
-      });
+      const locator = JSON.parse(item.locator) as ReaderLocator;
+      if (item.scope === 'book') {
+        await createBookNoteManaged(repository, bookId, locator.format, item.body);
+      } else {
+        await createNoteManaged(repository, bookId, locator, item.body, {
+          ...(item.selectedText !== undefined ? { selectedText: item.selectedText } : {}),
+        });
+      }
       savedNotes += 1;
     } catch (err) {
       errors.push(err instanceof Error ? err.message : 'note save failed');
@@ -293,6 +301,7 @@ export function toNotesView(notes: Awaited<ReturnType<typeof listNotesManaged>>)
     createdAt: n.createdAt,
     locator: JSON.stringify(n.locator),
     ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
+    ...(n.scope === 'book' ? { scope: 'book' as const } : {}),
   }));
 }
 

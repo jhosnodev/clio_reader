@@ -8,6 +8,7 @@ import {
   setLocale,
   type Locale,
 } from '@clio-reader/i18n';
+import { createBookNoteManaged } from '@clio-reader/annotations';
 import { listBooks, removeBook } from '@clio-reader/library';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { NotesScreen } from './src/screens/NotesScreen';
@@ -167,6 +168,20 @@ export default function App(): JSX.Element {
     [loadBooks],
   );
 
+  const handleSaveGeneralNote = useCallback(
+    async (book: Book, body: string): Promise<boolean> => {
+      try {
+        await createBookNoteManaged(repository, book.id, book.format, body);
+        return true;
+      } catch (err) {
+        console.warn('[mobile] error guardando nota general:', err);
+        Alert.alert(t('library.notes.general.saveFailed'));
+        return false;
+      }
+    },
+    [repository, t],
+  );
+
   const handleExportAnnotations = useCallback(
     async (book: Book): Promise<void> => {
       try {
@@ -256,6 +271,7 @@ export default function App(): JSX.Element {
           onSaveRank={(book, rank) => void handleSaveRank(book, rank)}
           onExportAnnotations={handleExportAnnotations}
           onImportAnnotations={handleImportAnnotations}
+          onSaveGeneralNote={handleSaveGeneralNote}
           tab={tab}
           onTabChange={setTab}
           onLocaleChange={handleLocaleChange}

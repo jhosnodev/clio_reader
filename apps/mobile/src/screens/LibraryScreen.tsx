@@ -5,6 +5,7 @@ import type { Book, Rank } from '@clio-reader/domain';
 import type { Locale } from '@clio-reader/i18n';
 import { BookCard } from '../components/BookCard';
 import { ExportAnnotationsModal } from '../components/ExportAnnotationsModal';
+import { GeneralNoteModal } from '../components/GeneralNoteModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
 import { SettingsScreen } from './SettingsScreen';
 import { useT } from '../i18n';
@@ -19,6 +20,7 @@ interface LibraryScreenProps {
   onSaveRank: (book: Book, rank: Rank) => void;
   onExportAnnotations: (book: Book) => Promise<void>;
   onImportAnnotations: (book: Book) => Promise<void>;
+  onSaveGeneralNote: (book: Book, body: string) => Promise<boolean>;
   tab: LibraryTab;
   onTabChange: (tab: LibraryTab) => void;
   onLocaleChange: (locale: Locale) => void;
@@ -36,6 +38,7 @@ export function LibraryScreen({
   onSaveRank,
   onExportAnnotations,
   onImportAnnotations,
+  onSaveGeneralNote,
   tab,
   onTabChange,
   onLocaleChange,
@@ -46,6 +49,7 @@ export function LibraryScreen({
   const [exportBook, setExportBook] = useState<Book | null>(null);
   const [exportBusy, setExportBusy] = useState<'export' | 'import' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [generalNoteBook, setGeneralNoteBook] = useState<Book | null>(null);
 
   const confirmRemove = (book: Book): void => {
     Alert.alert(t('library.deleteBookTitle'), t('app.deleteBookConfirm', { title: book.title }), [
@@ -57,6 +61,7 @@ export function LibraryScreen({
   const openBookMenu = (book: Book): void => {
     Alert.alert(book.title, undefined, [
       { text: t('app.cancel'), style: 'cancel' },
+      { text: t('library.notes.general.add'), onPress: () => setGeneralNoteBook(book) },
       { text: t('export.title'), onPress: () => setExportBook(book) },
       { text: t('app.delete'), style: 'destructive', onPress: () => confirmRemove(book) },
     ]);
@@ -170,6 +175,14 @@ export function LibraryScreen({
         onClose={() => {
           if (exportBusy === null) setExportBook(null);
         }}
+      />
+      <GeneralNoteModal
+        visible={generalNoteBook !== null}
+        bookTitle={generalNoteBook?.title ?? ''}
+        onSave={(body) =>
+          generalNoteBook ? onSaveGeneralNote(generalNoteBook, body) : Promise.resolve(false)
+        }
+        onClose={() => setGeneralNoteBook(null)}
       />
     </View>
   );
