@@ -48,6 +48,10 @@ export const en = {
   'library.import.progress': 'Importing: {current} ({done}/{total})',
   'library.import.skipped.one': '({count} skipped)',
   'library.import.skipped.other': '({count} skipped)',
+  'library.import.unreadable.one':
+    '{names} could not be read. The file may be damaged or not a valid book; it was not added.',
+  'library.import.unreadable.other':
+    '{count} files could not be read and were not added: {names}. They may be damaged or not valid books.',
   'library.section.continue': 'Continue reading',
   'library.section.inProgress.one': '{count} in progress',
   'library.section.inProgress.other': '{count} in progress',
@@ -253,8 +257,8 @@ export const en = {
   'reader.note.deleteQueued': 'Note queued for deletion',
   'reader.note.saved': 'Note saved',
   'reader.highlight.saved': 'Highlight saved',
-  'reader.error.open': 'Error opening the book',
-  'reader.error.openUnknown': 'Unknown error opening the book',
+  'reader.error.unreadable':
+    'This book could not be read. The file may be damaged or not a valid book.',
   'reader.note.quoteClear': 'Remove selected text',
 
   'feedback.title': 'Share feedback',

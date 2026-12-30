@@ -57,6 +57,7 @@ interface ReaderViewProps {
   readonly paletteId: string;
   readonly theme: 'dark' | 'light';
   readonly onClose: () => void;
+  readonly onOpened?: (() => void) | undefined;
   readonly onSaveRank?: ((rank: number) => void) | undefined;
 }
 
@@ -99,9 +100,12 @@ export function ReaderView({
   paletteId,
   theme,
   onClose,
+  onOpened,
   onSaveRank,
 }: ReaderViewProps): JSX.Element {
   const { t, locale } = useT();
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
   const [fileStatus, setFileStatus] = useState<FileStatus>('checking');
   const [isRelocating, setIsRelocating] = useState(false);
   const [webviewLoaded, setWebviewLoaded] = useState(false);
@@ -243,7 +247,12 @@ export function ReaderView({
         const wv = webviewRef.current as unknown as {
           executeJavaScript: (code: string) => Promise<unknown>;
         } | null;
-        await wv?.executeJavaScript(initCode);
+        const opened = await wv?.executeJavaScript(initCode);
+        if (opened === false) {
+          setLoadError(t('reader.error.unreadable'));
+          return;
+        }
+        onOpenedRef.current?.();
 
         // Inject palette CSS variables into the webview
         const paletteCss = buildPaletteCss(paletteId, theme);

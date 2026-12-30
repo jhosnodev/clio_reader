@@ -325,6 +325,10 @@ function isSupportedFormat(value: string): value is SupportedFormat {
   return (SUPPORTED_FORMATS as readonly string[]).includes(value);
 }
 
+function openErrorMessage(error: unknown): string {
+  return error instanceof ReaderError ? error.message : t('reader.error.unreadable');
+}
+
 class ReaderError extends Error {
   constructor(message: string) {
     super(message);
@@ -3244,7 +3248,9 @@ async function main(): Promise<void> {
   try {
     const { uri, format } = parseQueryParams();
 
-    (window as unknown as Record<string, unknown>).__initFromHost = async (data: HostInitData) => {
+    (window as unknown as Record<string, unknown>).__initFromHost = async (
+      data: HostInitData,
+    ): Promise<boolean> => {
       lastInitData = data;
       const hostLocale = coerceLocale(data.locale);
       if (hostLocale) {
@@ -3295,9 +3301,11 @@ async function main(): Promise<void> {
         setupSelectionWidget();
         setupNotes();
         refreshBookmarkButton();
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : t('reader.error.open');
-        setUIState({ type: 'error', message });
+        console.error('[reader-entry] no se pudo abrir el libro:', error);
+        setUIState({ type: 'error', message: openErrorMessage(error) });
+        return false;
       }
     };
 
@@ -3420,8 +3428,8 @@ async function main(): Promise<void> {
       return currentLocator || undefined;
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : t('reader.error.openUnknown');
-    setUIState({ type: 'error', message });
+    console.error('[reader-entry] error al iniciar el lector:', error);
+    setUIState({ type: 'error', message: openErrorMessage(error) });
   }
 }
 

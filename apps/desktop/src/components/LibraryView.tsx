@@ -31,7 +31,7 @@ import { FeedbackPanel } from './FeedbackPanel';
 import type { ThemePalette } from '../themes';
 import { PALETTES } from '../themes';
 import { BrandIcon } from './BrandIcon';
-import type { ImportProgress } from '../App';
+import type { ImportNotice, ImportProgress } from '../App';
 import { useT } from '../i18n';
 import {
   formatDate,
@@ -122,6 +122,8 @@ interface LibraryViewProps {
   readonly palette: ThemePalette;
   readonly repository: LibraryRepository;
   readonly importProgress: ImportProgress | null;
+  readonly importNotice: ImportNotice | null;
+  readonly onDismissImportNotice: () => void;
   readonly locale: Locale;
   readonly onToggleTheme: () => void;
   readonly onSetPalette: (id: string) => void;
@@ -145,6 +147,8 @@ export function LibraryView({
   palette,
   repository,
   importProgress,
+  importNotice,
+  onDismissImportNotice,
   locale,
   onToggleTheme,
   onSetPalette,
@@ -279,6 +283,9 @@ export function LibraryView({
         onOpenFeedback={() => setFeedbackOpen(true)}
       />
       <main style={S.stage}>
+        {importNotice && (
+          <ImportNoticeBanner notice={importNotice} onDismiss={onDismissImportNotice} />
+        )}
         {activeView === 'home' && (
           <HomeView
             books={books}
@@ -1298,6 +1305,25 @@ function fmtLocator(locator: ReaderLocator, locale: Locale): string {
       }
       return 'Markdown';
   }
+}
+
+function ImportNoticeBanner({
+  notice,
+  onDismiss,
+}: {
+  readonly notice: ImportNotice;
+  readonly onDismiss: () => void;
+}): JSX.Element {
+  const { t, tp } = useT();
+  const names = notice.unreadable.map((name) => `“${name}”`).join(', ');
+  return (
+    <div style={{ ...S.notesNotice, ...NOTICE_KINDS.error }} role="alert">
+      <span>{tp('library.import.unreadable', notice.unreadable.length, { names })}</span>
+      <button style={S.notesNoticeClose} onClick={onDismiss} aria-label={t('library.notice.close')}>
+        ×
+      </button>
+    </div>
+  );
 }
 
 type AnnotationItemKind = 'note' | 'highlight';

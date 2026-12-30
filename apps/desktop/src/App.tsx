@@ -16,10 +16,7 @@ import { createDatabaseBridge } from './bridges/database';
 import { importBook, listBooks, removeBook, generateId } from '@clio-reader/library';
 import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode } from '@clio-reader/domain';
 import { detectBookFormat } from '@clio-reader/reader-core';
-import { parseEpub, extractCoverImage } from '@clio-reader/reader-epub';
-import { PdfReaderDocument } from '@clio-reader/reader-pdf';
-import { CbzReaderDocument } from '@clio-reader/reader-cbz';
-import { MarkdownReaderDocument } from '@clio-reader/reader-md';
+import { extractBookMetadata, UnreadableBookError } from './import/book-metadata';
 import {
   applyTheme,
   savePalettePreference,
@@ -52,6 +49,10 @@ interface OpenBook {
   readonly initialLocator?: string | undefined;
 }
 
+export interface ImportNotice {
+  readonly unreadable: readonly string[];
+}
+
 export interface ImportProgress {
   readonly total: number;
   readonly imported: number;
@@ -74,6 +75,7 @@ export function App(): JSX.Element {
   const [openBook, setOpenBook] = useState<OpenBook | null>(null);
   const [books, setBooks] = useState<readonly Book[]>([]);
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
+  const [importNotice, setImportNotice] = useState<ImportNotice | null>(null);
 
   // Theme state: palette ID + dark/light mode
   const [cachedPalette] = useState(loadPalettePreference);
@@ -192,6 +194,7 @@ export function App(): JSX.Element {
   const handleImportBook = useCallback(async () => {
     if (isLoadingRef.current) return;
     isLoadingRef.current = true;
+    setImportNotice(null);
 
     try {
       console.log('[import] picker abierto');
@@ -206,99 +209,18 @@ export function App(): JSX.Element {
       console.log('[import] archivo:', fileSource.name, 'formato detectado:', format);
 
       const id = generateId();
-      let title = fileSource.name.replace(/\.[^.]+$/, '');
-      let author: string | undefined;
-      let coverImage: string | undefined;
-      let language: string | undefined;
-
-      const rawData = await bridge.readFile(fileSource.uri);
-      if (format === 'epub') {
-        try {
-          const parsed = await parseEpub(rawData);
-          if (parsed.opf.metadata.title) title = parsed.opf.metadata.title;
-          if (parsed.opf.metadata.creator) author = parsed.opf.metadata.creator;
-          if (parsed.opf.metadata.language) language = parsed.opf.metadata.language;
-          const coverResult = await extractCoverImage(rawData, parsed);
-          if (coverResult) {
-            const base64 = btoa(
-              Array.from(coverResult.data)
-                .map((byte) => String.fromCharCode(byte))
-                .join(''),
-            );
-            coverImage = `data:${coverResult.mimeType};base64,${base64}`;
-          }
-        } catch (err) {
-          console.warn('[import] error extrayendo metadata del EPUB:', err);
-        }
-      } else if (format === 'pdf') {
-        try {
-          const doc = new PdfReaderDocument({ uri: fileSource.uri, name: fileSource.name });
-          await doc.open(rawData);
-          try {
-            const meta = await doc.getMetadata();
-            if (meta?.title) title = meta.title;
-            if (meta?.author) author = meta.author;
-          } catch {
-            // sin datos disponibles
-          }
-          try {
-            const cover = await doc.getCoverImageDataUrl(0.3);
-            if (cover) coverImage = cover;
-          } catch {
-            // sin datos disponibles
-          }
-          await doc.close();
-        } catch (err) {
-          console.warn('[import] error extrayendo metadata del PDF:', err);
-        }
-      } else if (format === 'cbz') {
-        try {
-          const doc = new CbzReaderDocument({ uri: fileSource.uri, name: fileSource.name });
-          await doc.open(rawData);
-          try {
-            const meta = await doc.getMetadata();
-            if (meta?.title) title = meta.title;
-            if (meta?.author) author = meta.author;
-          } catch {
-            // sin datos disponibles
-          }
-          try {
-            const cover = await doc.getCoverImageDataUrl();
-            if (cover) coverImage = cover;
-          } catch {
-            // sin datos disponibles
-          }
-          await doc.close();
-        } catch (err) {
-          console.warn('[import] error extrayendo metadata del CBZ:', err);
-        }
-      } else if (format === 'md') {
-        try {
-          const doc = new MarkdownReaderDocument({ uri: fileSource.uri, name: fileSource.name });
-          await doc.open(rawData);
-          const mdTitle = await doc.getTitle();
-          if (mdTitle) title = mdTitle;
-          await doc.close();
-        } catch (err) {
-          console.warn('[import] error extrayendo metadata del Markdown:', err);
-        }
-      }
-
-      console.log('[import] guardando libro:', { id, title, author, uri: fileSource.uri });
-      await importBook(repository, {
-        id,
-        title,
-        author,
+      const metadata = await extractBookMetadata(
         format,
-        uri: fileSource.uri,
-        coverImage,
-        language,
-      });
+        fileSource,
+        await bridge.readFile(fileSource.uri),
+      );
+      await importBook(repository, { id, format, uri: fileSource.uri, ...metadata });
       console.log('[import] libro guardado');
 
       await loadBooks();
       console.log('[import] lista de libros recargada');
     } catch (err) {
+      if (err instanceof UnreadableBookError) setImportNotice({ unreadable: [err.fileName] });
       console.error('[import] error:', err);
     } finally {
       isLoadingRef.current = false;
@@ -309,6 +231,7 @@ export function App(): JSX.Element {
   const handleImportFiles = useCallback(async () => {
     if (isLoadingRef.current) return;
     isLoadingRef.current = true;
+    setImportNotice(null);
 
     try {
       console.log('[importFiles] picker abierto');
@@ -321,6 +244,7 @@ export function App(): JSX.Element {
 
       let imported = 0;
       let skipped = 0;
+      const unreadable: string[] = [];
 
       for (let i = 0; i < fileSources.length; i++) {
         const fileSource = fileSources[i]!;
@@ -334,106 +258,27 @@ export function App(): JSX.Element {
         try {
           const format = detectBookFormat(fileSource.name);
           const id = generateId();
-          let title = fileSource.name.replace(/\.[^.]+$/, '');
-          let author: string | undefined;
-          let coverImage: string | undefined;
-
-          const rawData = await bridge.readFile(fileSource.uri);
-          if (format === 'epub') {
-            try {
-              const parsed = await parseEpub(rawData);
-              if (parsed.opf.metadata.title) title = parsed.opf.metadata.title;
-              if (parsed.opf.metadata.creator) author = parsed.opf.metadata.creator;
-              const coverResult = await extractCoverImage(rawData, parsed);
-              if (coverResult) {
-                const base64 = btoa(
-                  Array.from(coverResult.data)
-                    .map((byte) => String.fromCharCode(byte))
-                    .join(''),
-                );
-                coverImage = `data:${coverResult.mimeType};base64,${base64}`;
-              }
-            } catch (err) {
-              console.warn('[importFiles] error extrayendo metadata del EPUB:', err);
-            }
-          } else if (format === 'pdf') {
-            try {
-              const doc = new PdfReaderDocument({ uri: fileSource.uri, name: fileSource.name });
-              await doc.open(rawData);
-              try {
-                const meta = await doc.getMetadata();
-                if (meta?.title) title = meta.title;
-                if (meta?.author) author = meta.author;
-              } catch {
-                // sin datos disponibles
-              }
-              try {
-                const cover = await doc.getCoverImageDataUrl(0.3);
-                if (cover) coverImage = cover;
-              } catch {
-                // sin datos disponibles
-              }
-              await doc.close();
-            } catch (err) {
-              console.warn('[importFiles] error extrayendo metadata del PDF:', err);
-            }
-          } else if (format === 'cbz') {
-            try {
-              const doc = new CbzReaderDocument({ uri: fileSource.uri, name: fileSource.name });
-              await doc.open(rawData);
-              try {
-                const meta = await doc.getMetadata();
-                if (meta?.title) title = meta.title;
-                if (meta?.author) author = meta.author;
-              } catch {
-                // sin datos disponibles
-              }
-              try {
-                const cover = await doc.getCoverImageDataUrl();
-                if (cover) coverImage = cover;
-              } catch {
-                // sin datos disponibles
-              }
-              await doc.close();
-            } catch (err) {
-              console.warn('[importFiles] error extrayendo metadata del CBZ:', err);
-            }
-          } else if (format === 'md') {
-            try {
-              const doc = new MarkdownReaderDocument({
-                uri: fileSource.uri,
-                name: fileSource.name,
-              });
-              await doc.open(rawData);
-              const mdTitle = await doc.getTitle();
-              if (mdTitle) title = mdTitle;
-              await doc.close();
-            } catch (err) {
-              console.warn('[importFiles] error extrayendo metadata del Markdown:', err);
-            }
-          }
-
-          await importBook(repository, {
-            id,
-            title,
-            author,
+          const metadata = await extractBookMetadata(
             format,
-            uri: fileSource.uri,
-            coverImage,
-          });
+            fileSource,
+            await bridge.readFile(fileSource.uri),
+          );
+          await importBook(repository, { id, format, uri: fileSource.uri, ...metadata });
           imported++;
-          console.log('[importFiles] libro importado:', title);
+          console.log('[importFiles] libro importado:', metadata.title);
         } catch (err) {
           if (err instanceof Error && err.name === 'DuplicateBookError') {
             skipped++;
             console.log('[importFiles] libro duplicado, omitido:', fileSource.name);
           } else {
+            if (err instanceof UnreadableBookError) unreadable.push(fileSource.name);
             console.error('[importFiles] error importando:', fileSource.name, err);
           }
         }
       }
 
       setImportProgress(null);
+      if (unreadable.length > 0) setImportNotice({ unreadable });
       await loadBooks();
       console.log(`[importFiles] completado: ${imported} importados, ${skipped} omitidos`);
     } catch (err) {
@@ -448,6 +293,7 @@ export function App(): JSX.Element {
   const handleImportFolder = useCallback(async () => {
     if (isLoadingRef.current) return;
     isLoadingRef.current = true;
+    setImportNotice(null);
 
     try {
       console.log('[importFolder] seleccionando carpeta...');
@@ -470,6 +316,7 @@ export function App(): JSX.Element {
 
       let imported = 0;
       let skipped = 0;
+      const unreadable: string[] = [];
 
       for (let i = 0; i < fileSources.length; i++) {
         const fileSource = fileSources[i]!;
@@ -483,106 +330,27 @@ export function App(): JSX.Element {
         try {
           const format = detectBookFormat(fileSource.name);
           const id = generateId();
-          let title = fileSource.name.replace(/\.[^.]+$/, '');
-          let author: string | undefined;
-          let coverImage: string | undefined;
-
-          const rawData = await bridge.readFile(fileSource.uri);
-          if (format === 'epub') {
-            try {
-              const parsed = await parseEpub(rawData);
-              if (parsed.opf.metadata.title) title = parsed.opf.metadata.title;
-              if (parsed.opf.metadata.creator) author = parsed.opf.metadata.creator;
-              const coverResult = await extractCoverImage(rawData, parsed);
-              if (coverResult) {
-                const base64 = btoa(
-                  Array.from(coverResult.data)
-                    .map((byte) => String.fromCharCode(byte))
-                    .join(''),
-                );
-                coverImage = `data:${coverResult.mimeType};base64,${base64}`;
-              }
-            } catch (err) {
-              console.warn('[importFolder] error extrayendo metadata del EPUB:', err);
-            }
-          } else if (format === 'pdf') {
-            try {
-              const doc = new PdfReaderDocument({ uri: fileSource.uri, name: fileSource.name });
-              await doc.open(rawData);
-              try {
-                const meta = await doc.getMetadata();
-                if (meta?.title) title = meta.title;
-                if (meta?.author) author = meta.author;
-              } catch {
-                // sin datos disponibles
-              }
-              try {
-                const cover = await doc.getCoverImageDataUrl(0.3);
-                if (cover) coverImage = cover;
-              } catch {
-                // sin datos disponibles
-              }
-              await doc.close();
-            } catch (err) {
-              console.warn('[importFolder] error extrayendo metadata del PDF:', err);
-            }
-          } else if (format === 'cbz') {
-            try {
-              const doc = new CbzReaderDocument({ uri: fileSource.uri, name: fileSource.name });
-              await doc.open(rawData);
-              try {
-                const meta = await doc.getMetadata();
-                if (meta?.title) title = meta.title;
-                if (meta?.author) author = meta.author;
-              } catch {
-                // sin datos disponibles
-              }
-              try {
-                const cover = await doc.getCoverImageDataUrl();
-                if (cover) coverImage = cover;
-              } catch {
-                // sin datos disponibles
-              }
-              await doc.close();
-            } catch (err) {
-              console.warn('[importFolder] error extrayendo metadata del CBZ:', err);
-            }
-          } else if (format === 'md') {
-            try {
-              const doc = new MarkdownReaderDocument({
-                uri: fileSource.uri,
-                name: fileSource.name,
-              });
-              await doc.open(rawData);
-              const mdTitle = await doc.getTitle();
-              if (mdTitle) title = mdTitle;
-              await doc.close();
-            } catch (err) {
-              console.warn('[importFolder] error extrayendo metadata del Markdown:', err);
-            }
-          }
-
-          await importBook(repository, {
-            id,
-            title,
-            author,
+          const metadata = await extractBookMetadata(
             format,
-            uri: fileSource.uri,
-            coverImage,
-          });
+            fileSource,
+            await bridge.readFile(fileSource.uri),
+          );
+          await importBook(repository, { id, format, uri: fileSource.uri, ...metadata });
           imported++;
-          console.log('[importFolder] libro importado:', title);
+          console.log('[importFolder] libro importado:', metadata.title);
         } catch (err) {
           if (err instanceof Error && err.name === 'DuplicateBookError') {
             skipped++;
             console.log('[importFolder] libro duplicado, omitido:', fileSource.name);
           } else {
+            if (err instanceof UnreadableBookError) unreadable.push(fileSource.name);
             console.error('[importFolder] error importando:', fileSource.name, err);
           }
         }
       }
 
       setImportProgress(null);
+      if (unreadable.length > 0) setImportNotice({ unreadable });
       await loadBooks();
       console.log(`[importFolder] completado: ${imported} importados, ${skipped} omitidos`);
     } catch (err) {
@@ -597,11 +365,6 @@ export function App(): JSX.Element {
   const handleOpenBook = useCallback(
     async (book: Book, initialLocator?: string) => {
       console.log('[openBook]', book.id, book.title);
-      await repository.upsertBook({
-        ...book,
-        lastOpenedAt: Date.now(),
-        readingStatus: 'reading',
-      });
       setOpenBook({
         id: book.id,
         uri: book.uri,
@@ -615,6 +378,17 @@ export function App(): JSX.Element {
     },
     [repository],
   );
+
+  const handleBookOpened = useCallback(async () => {
+    if (!openBook) return;
+    try {
+      const book = await repository.getBook(openBook.id);
+      if (!book) return;
+      await repository.upsertBook({ ...book, lastOpenedAt: Date.now(), readingStatus: 'reading' });
+    } catch (err) {
+      console.warn('[openBook] no se pudo marcar el libro como abierto:', err);
+    }
+  }, [openBook, repository]);
 
   /* ----- Cerrar libro ----- */
   const handleCloseBook = useCallback(() => {
@@ -670,6 +444,7 @@ export function App(): JSX.Element {
         paletteId={paletteId}
         theme={theme}
         onClose={handleCloseBook}
+        onOpened={handleBookOpened}
         onSaveRank={handleSaveRankFromReader}
       />
     );
@@ -683,6 +458,8 @@ export function App(): JSX.Element {
       palette={getPalette(paletteId)}
       repository={repository}
       importProgress={importProgress}
+      importNotice={importNotice}
+      onDismissImportNotice={() => setImportNotice(null)}
       locale={locale}
       onToggleTheme={toggleTheme}
       onSetPalette={setPalette}

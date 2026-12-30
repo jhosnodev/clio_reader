@@ -50,6 +50,10 @@ export const es: Record<MessageKey, string> = {
   'library.import.progress': 'Importando: {current} ({done}/{total})',
   'library.import.skipped.one': '({count} omitido)',
   'library.import.skipped.other': '({count} omitidos)',
+  'library.import.unreadable.one':
+    'No se pudo leer {names}. El archivo puede estar dañado o no ser un libro válido; no se añadió.',
+  'library.import.unreadable.other':
+    'No se pudieron leer {count} archivos y no se añadieron: {names}. Pueden estar dañados o no ser libros válidos.',
   'library.section.continue': 'Continuar leyendo',
   'library.section.inProgress.one': '{count} en curso',
   'library.section.inProgress.other': '{count} en curso',
@@ -257,8 +261,8 @@ export const es: Record<MessageKey, string> = {
   'reader.note.deleteQueued': 'Nota en cola para eliminar',
   'reader.note.saved': 'Nota guardada',
   'reader.highlight.saved': 'Resaltado guardado',
-  'reader.error.open': 'Error al abrir el libro',
-  'reader.error.openUnknown': 'Error desconocido al abrir el libro',
+  'reader.error.unreadable':
+    'No se pudo leer este libro. El archivo puede estar dañado o no ser un libro válido.',
   'reader.note.quoteClear': 'Quitar texto seleccionado',
 
   'feedback.title': 'Compartir feedback',
