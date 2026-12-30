@@ -68,6 +68,9 @@ export default defineConfig({
     electron([
       {
         entry: 'electron/main.ts',
+        onstart({ startup }: { startup: (argv?: string[]) => void }) {
+          startup(['.', '--no-sandbox', '--remote-debugging-port=9333']);
+        },
         vite: {
           plugins: [nodeGlobals()],
           build: {
