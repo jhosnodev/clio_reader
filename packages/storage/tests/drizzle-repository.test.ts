@@ -397,6 +397,33 @@ describe('DrizzleRepository', () => {
   });
 
   describe('Notes', () => {
+    it('should persist the scope of a general book note', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+      const base = {
+        bookId: 'book-1',
+        locator: { format: 'epub' as const, href: '', progression: 0 },
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      await repository.saveNote({ ...base, id: 'general', body: 'Del libro', scope: 'book' });
+      await repository.saveNote({ ...base, id: 'positional', body: 'De página' });
+      await repository.saveNote({ ...base, id: 'general', body: 'Editada', scope: 'book' });
+
+      const notes = await repository.listNotes('book-1');
+      expect(notes.find((n) => n.id === 'general')).toMatchObject({
+        scope: 'book',
+        body: 'Editada',
+      });
+      expect(notes.find((n) => n.id === 'positional')?.scope).toBeUndefined();
+    });
+
     it('should save and retrieve notes', async () => {
       const book = {
         id: 'book-1',

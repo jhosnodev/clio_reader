@@ -201,6 +201,7 @@ describe('exportAnnotationsToMarkdown readable part', () => {
         bookTitle: 'Libro',
         labels: {
           heading: (title) => `Notas — ${title}`,
+          general: 'Generales',
           chapter: (n) => `Capítulo ${n}`,
           page: (n) => `Página ${n}`,
           unplaced: 'Sin ubicación',

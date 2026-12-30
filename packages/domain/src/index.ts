@@ -118,10 +118,15 @@ export interface Bookmark {
   readonly updatedAt?: number;
 }
 
+/** `book`: nota general del libro, sin posición; `position` (o ausente): atada a su locator. */
+export type NoteScope = 'book' | 'position';
+
 export interface Note {
   readonly id: string;
   readonly bookId: BookId;
+  /** En las notas generales es `bookStartLocator`: no indica una posición real. */
   readonly locator: ReaderLocator;
+  readonly scope?: NoteScope;
   /** Cita literal del texto seleccionado al que se ancla la nota */
   readonly selectedText?: string;
   readonly body: string;
@@ -255,6 +260,24 @@ export function createBook(
   assertNonEmpty(book.title, 'Book title');
   assertNonEmpty(book.uri, 'Book uri');
   return book;
+}
+
+export function isBookNote(note: Pick<Note, 'scope'>): boolean {
+  return note.scope === 'book';
+}
+
+/** Locator de relleno para las notas generales: el inicio del libro. */
+export function bookStartLocator(format: BookFormat): ReaderLocator {
+  switch (format) {
+    case 'epub':
+      return { format: 'epub', href: '', progression: 0 };
+    case 'md':
+      return { format: 'md', progression: 0 };
+    case 'pdf':
+      return { format: 'pdf', page: 1 };
+    case 'cbz':
+      return { format: 'cbz', page: 1 };
+  }
 }
 
 export function createDefaultUserSettings(): UserSettings {

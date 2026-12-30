@@ -153,7 +153,8 @@ interface Bookmark {
 interface Note {
   id: string;
   bookId: string;
-  locator: ReaderLocator;
+  locator: ReaderLocator; // en notas generales: bookStartLocator(format), sin posición real
+  scope?: 'book' | 'position'; // 'book' = nota general del libro; ausente = 'position'
   selectedText?: string;
   body: string;
   createdAt: number;
@@ -287,6 +288,11 @@ El lector (`apps/desktop/reader.html` + `reader-entry.ts`) ofrece:
 - **Márgenes** con slider de 8 a 120 px (paso 2, default 48) que persiste en `ReaderPreferences.margin`.
 - **Modo Zen**: oculta los cintillos y expande la página a todo el ancho (`max-width: none`); se entra/sale con el botón o el botón flotante.
 - Selección de texto con widget de 6 colores para resaltar o crear nota (EPUB/MD).
+- **Notas generales** (`scope: 'book'`): atadas solo al libro. Se crean con
+  "Guardar como nota general" en el panel de notas, o en la biblioteca
+  (desktop: Notas y resaltados; mobile: menú de la tarjeta). El panel las
+  muestra siempre arriba, en cualquier capítulo. En SQLite viven en
+  `notes.scope` (columna añadida con `ALTER TABLE` en `main.ts`).
 
 ### Recuperación de locator
 

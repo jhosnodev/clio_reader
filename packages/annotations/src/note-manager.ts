@@ -1,4 +1,5 @@
-import type { Note, ReaderLocator } from '@clio-reader/domain';
+import type { BookFormat, Note, NoteScope, ReaderLocator } from '@clio-reader/domain';
+import { bookStartLocator } from '@clio-reader/domain';
 import type { LibraryRepository } from '@clio-reader/library';
 import { createNote, listNotes, updateNote, removeNote } from '@clio-reader/library';
 import { NoteNotFoundError } from '@clio-reader/library';
@@ -15,6 +16,7 @@ import { locatorsEqual } from './bookmark-manager.js';
 
 export interface CreateNoteOptions {
   readonly selectedText?: string;
+  readonly scope?: NoteScope;
 }
 
 export interface ListNotesOptions {
@@ -37,12 +39,30 @@ export async function createNoteManaged(
   });
   throwIfInvalid(validation);
 
+  if (options?.scope === 'book' && options.selectedText !== undefined) {
+    throw new AnnotationValidationError(
+      'A general book note cannot quote selected text',
+      'selectedText',
+    );
+  }
+
   return createNote(repo, {
     bookId,
     locator,
     body,
     ...(options?.selectedText !== undefined ? { selectedText: options.selectedText } : {}),
+    ...(options?.scope === 'book' ? { scope: 'book' as const } : {}),
   });
+}
+
+/** Crea una nota general del libro, sin posición ni texto citado. */
+export async function createBookNoteManaged(
+  repo: LibraryRepository,
+  bookId: string,
+  format: BookFormat,
+  body: string,
+): Promise<Note> {
+  return createNoteManaged(repo, bookId, bookStartLocator(format), body, { scope: 'book' });
 }
 
 export async function listNotesManaged(

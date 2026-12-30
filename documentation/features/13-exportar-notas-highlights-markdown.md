@@ -55,6 +55,13 @@ exportedAt: 2026-10-13T00:00:00Z
   <!-- clio:note {"id":"note-1","locator":{"cfi":"epubcfi(/6/4!/4/2/2:0)","anchor":{"start":42,"end":80}},"selectedText":"Otro pasaje subrayado","body":"cuerpo del comentario","createdAt":1730000000000,"updatedAt":1730000001000} -->
 ```
 
+### Notas generales
+
+Las notas con `scope: 'book'` (sin página) van primero, bajo `## Notas
+generales` (texto según el idioma de la app), de la más antigua a la más
+nueva. Su bloque lleva `"scope":"book"`; al importar se ignora cualquier
+`selectedText` y no cuentan como no resueltas aunque falte el locator.
+
 ## Reimportación
 
 - El parser lee los comentarios `<!-- clio:highlight -->` / `<!-- clio:note -->` y valida su JSON con los validadores existentes (`validateHighlightInput`, `validateNoteInput`/`validateNoteForExport`).

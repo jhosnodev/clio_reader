@@ -51,6 +51,7 @@ export {
 } from './bookmark-manager.js';
 
 export {
+  createBookNoteManaged,
   createNoteManaged,
   listNotesManaged,
   updateNoteManaged,

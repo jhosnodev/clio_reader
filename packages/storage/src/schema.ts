@@ -102,6 +102,7 @@ export const notes = sqliteTable('notes', {
   locatorData: text('locator_data').notNull(),
   selectedText: text('selected_text'),
   body: text('body').notNull(),
+  scope: text('scope'),
   createdAt: integer('created_at')
     .notNull()
     .default(sql`(unixepoch())`),

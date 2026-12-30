@@ -3,6 +3,7 @@ import { translate } from './translate.js';
 
 export interface AnnotationMarkdownLabelTexts {
   readonly heading: (title: string) => string;
+  readonly general: string;
   readonly chapter: (number: number) => string;
   readonly page: (number: number) => string;
   readonly unplaced: string;
@@ -15,6 +16,7 @@ export interface AnnotationMarkdownLabelTexts {
 export function annotationMarkdownLabels(locale: Locale): AnnotationMarkdownLabelTexts {
   return {
     heading: (title: string) => translate(locale, 'export.md.heading', { title }),
+    general: translate(locale, 'export.md.general'),
     chapter: (number: number) => translate(locale, 'export.md.chapter', { number }),
     page: (number: number) => translate(locale, 'export.md.page', { number }),
     unplaced: translate(locale, 'export.md.unplaced'),

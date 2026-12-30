@@ -217,6 +217,7 @@ export async function migrateJsonToSqlite(
           locatorData: JSON.stringify(note.locator),
           selectedText: note.selectedText,
           body: note.body,
+          scope: note.scope === 'book' ? 'book' : null,
           createdAt: Math.floor(note.createdAt / 1000),
           updatedAt: Math.floor(note.updatedAt / 1000),
         })

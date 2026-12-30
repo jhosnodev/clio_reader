@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS `notes` (
   `locator_data` text NOT NULL,
   `selected_text` text,
   `body` text NOT NULL,
+  `scope` text,
   `created_at` integer NOT NULL DEFAULT (unixepoch()),
   `updated_at` integer NOT NULL DEFAULT (unixepoch()),
   `deleted_at` integer,

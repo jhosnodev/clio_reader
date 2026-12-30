@@ -77,6 +77,12 @@ if (!gotTheLock) {
       if (!userSettingsColumns.some((column) => column.name === 'locale')) {
         sqlite.exec('ALTER TABLE user_settings ADD COLUMN locale TEXT');
       }
+      const notesColumns = sqlite.prepare('PRAGMA table_info(notes)').all() as Array<{
+        name: string;
+      }>;
+      if (!notesColumns.some((column) => column.name === 'scope')) {
+        sqlite.exec('ALTER TABLE notes ADD COLUMN scope TEXT');
+      }
       sqlite.close();
     }
 

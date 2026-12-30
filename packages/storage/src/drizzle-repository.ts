@@ -326,6 +326,7 @@ export class DrizzleRepository {
           locatorData: JSON.stringify(note.locator),
           selectedText: note.selectedText,
           body: note.body,
+          scope: note.scope === 'book' ? 'book' : null,
           updatedAt: now,
         })
         .where(eq(notesTable.id, note.id))
@@ -340,6 +341,7 @@ export class DrizzleRepository {
           locatorData: JSON.stringify(note.locator),
           selectedText: note.selectedText,
           body: note.body,
+          scope: note.scope === 'book' ? 'book' : null,
           createdAt: now,
           updatedAt: now,
         })
@@ -697,6 +699,7 @@ export class DrizzleRepository {
     };
     if (row.selectedText != null)
       (note as { selectedText?: string }).selectedText = row.selectedText;
+    if (row.scope === 'book') (note as { scope?: 'book' }).scope = 'book';
     return note;
   }
 

@@ -9,6 +9,7 @@ import {
 /** Textos legibles del Markdown exportado; la app los aporta traducidos. */
 export interface AnnotationMarkdownLabels {
   readonly heading: (bookTitle: string) => string;
+  readonly general: string;
   readonly chapter: (number: number) => string;
   readonly page: (number: number) => string;
   readonly unplaced: string;
@@ -19,6 +20,7 @@ export interface AnnotationMarkdownLabels {
 
 export const DEFAULT_ANNOTATION_MARKDOWN_LABELS: AnnotationMarkdownLabels = {
   heading: (bookTitle) => `Notes and highlights — ${bookTitle}`,
+  general: 'General notes',
   chapter: (number) => `Chapter ${number}`,
   page: (number) => `Page ${number}`,
   unplaced: 'No location',
@@ -203,7 +205,9 @@ export function exportAnnotationsToMarkdown(
 
   let currentSection: string | null = null;
   for (const entry of allItems) {
-    const section = sectionHeading(extractLocatorForItem(entry), labels);
+    const section = isGeneralEntry(entry)
+      ? labels.general
+      : sectionHeading(extractLocatorForItem(entry), labels);
     if (section !== currentSection) {
       lines.push(`## ${section}`);
       lines.push('');
@@ -283,7 +287,7 @@ export function importAnnotationsFromMarkdown(
       if (accepted) bookmarks.push(bm as Bookmark);
     }
     if (!accepted) skipped++;
-    else if (!located) unresolved++;
+    else if (!located && parsed.scope !== 'book') unresolved++;
   }
 
   const result: AnnotationMarkdownImportResult = {
@@ -345,7 +349,14 @@ function withinSectionKey(locator: ReaderLocator): number {
   return typeof locator.scrollRatio === 'number' ? locator.scrollRatio : 0;
 }
 
+function isGeneralEntry(entry: Entry): boolean {
+  return entry.type === 'note' && (entry.item as Note).scope === 'book';
+}
+
 function compareEntries(a: Entry, b: Entry): number {
+  const ga = isGeneralEntry(a);
+  if (ga !== isGeneralEntry(b)) return ga ? -1 : 1;
+  if (ga) return a.createdAt - b.createdAt;
   const la = extractLocatorForItem(a);
   const lb = extractLocatorForItem(b);
   const sa = sectionIndex(la);
@@ -383,6 +394,7 @@ function toNoteJson(n: Note): unknown {
     locator: n.locator,
     ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
     body: n.body,
+    ...(n.scope === 'book' ? { scope: 'book' } : {}),
     createdAt: n.createdAt,
     updatedAt: n.updatedAt,
   };
@@ -431,7 +443,11 @@ function normalizeNote(obj: Record<string, unknown>, bookId: string): Partial<No
     createdAt: typeof obj.createdAt === 'number' ? obj.createdAt : Date.now(),
     updatedAt: typeof obj.updatedAt === 'number' ? obj.updatedAt : Date.now(),
   };
-  if (typeof obj.selectedText === 'string') out.selectedText = obj.selectedText;
+  if (obj.scope === 'book') {
+    out.scope = 'book';
+  } else if (typeof obj.selectedText === 'string') {
+    out.selectedText = obj.selectedText;
+  }
   return out;
 }
 
