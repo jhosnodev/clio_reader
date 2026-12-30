@@ -17,7 +17,8 @@ import { useAppLifecycle } from './src/bridges/lifecycle';
 import { createMobileBridge } from './src/bridges/mobile-bridge';
 import { createRepository } from './src/repository';
 import { initFeedbackService } from './src/feedback/service';
-import { importFileToLibrary } from './src/library/import-book';
+import { importFilesToLibrary, type ImportFilesProgress } from './src/library/import-book';
+import type { FileSource } from '@clio-reader/reader-core';
 import {
   buildAnnotationsMarkdown,
   importAnnotationsMarkdown,
@@ -39,6 +40,7 @@ export default function App(): JSX.Element {
   const [openBook, setOpenBook] = useState<{ book: Book; initialLocator?: string } | null>(null);
   const [tab, setTab] = useState<LibraryTab>('library');
   const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState<ImportFilesProgress | null>(null);
   const [palettePref, setPalettePref] = useState<{ id: string; mode: PaletteMode }>({
     id: DEFAULT_USER_SETTINGS.paletteId,
     mode: DEFAULT_USER_SETTINGS.mode,
@@ -106,22 +108,46 @@ export default function App(): JSX.Element {
     },
   );
 
-  const handleImportBook = useCallback(async (): Promise<void> => {
-    if (importing) return;
-    setImporting(true);
-    try {
-      const fileSource = await bridge.pickFile();
-      if (!fileSource) return;
-      await importFileToLibrary(bridge, repository, fileSource);
-      await loadBooks();
-    } catch (err) {
-      console.warn('[mobile] error importando libro:', err);
-      const message = err instanceof Error ? err.message : t('library.importBookFailed');
-      Alert.alert(t('library.importBookFailedTitle'), message);
-    } finally {
-      setImporting(false);
-    }
-  }, [importing, loadBooks, t]);
+  const runImport = useCallback(
+    async (pick: () => Promise<FileSource[] | null>): Promise<void> => {
+      if (importing) return;
+      setImporting(true);
+      try {
+        const sources = await pick();
+        if (!sources) return;
+        if (sources.length === 0) {
+          Alert.alert(t('library.import.noBooks'));
+          return;
+        }
+        const result = await importFilesToLibrary(bridge, repository, sources, setImportProgress);
+        await loadBooks();
+        const problems = [...result.unreadable, ...result.failed];
+        if (problems.length > 0) {
+          Alert.alert(
+            t('library.importBookFailedTitle'),
+            tp('library.import.unreadable', problems.length, { names: problems.join(', ') }),
+          );
+        }
+      } catch (err) {
+        console.warn('[mobile] error importando libros:', err);
+        const message = err instanceof Error ? err.message : t('library.importBookFailed');
+        Alert.alert(t('library.importBookFailedTitle'), message);
+      } finally {
+        setImportProgress(null);
+        setImporting(false);
+      }
+    },
+    [importing, loadBooks, t, tp],
+  );
+
+  const handleImportFiles = useCallback(
+    () => void runImport(() => bridge.pickBookFiles()),
+    [runImport],
+  );
+  const handleImportFolder = useCallback(
+    () => void runImport(() => bridge.pickBookFolder()),
+    [runImport],
+  );
 
   const handleOpenBook = useCallback(async (book: Book, initialLocator?: string): Promise<void> => {
     try {
@@ -268,8 +294,11 @@ export default function App(): JSX.Element {
           books={books}
           progressByBook={progressByBook}
           importing={importing}
+          importProgress={importProgress}
+          canImportFolder={Platform.OS === 'android'}
           onOpenBook={(book) => void handleOpenBook(book)}
-          onImportBook={handleImportBook}
+          onImportFiles={handleImportFiles}
+          onImportFolder={handleImportFolder}
           onRemoveBook={(book) => void handleRemoveBook(book)}
           onSaveRank={(book, rank) => void handleSaveRank(book, rank)}
           onExportAnnotations={handleExportAnnotations}

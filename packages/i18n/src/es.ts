@@ -45,6 +45,7 @@ export const es: Record<MessageKey, string> = {
   'library.import': 'Importar',
   'library.import.files': 'Importar archivo(s)',
   'library.import.folder': 'Importar carpeta',
+  'library.import.noBooks': 'No se encontraron archivos EPUB, PDF, CBZ ni Markdown.',
   'library.import.book': 'Importar libro',
   'library.search.placeholder': 'Buscar en tu biblioteca…',
   'library.import.progress': 'Importando: {current} ({done}/{total})',

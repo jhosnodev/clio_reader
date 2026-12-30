@@ -13,6 +13,7 @@ import {
   type CollectionFilters,
 } from '../components/LibraryCollection';
 import { LibraryHome } from '../components/LibraryHome';
+import type { ImportFilesProgress } from '../library/import-book';
 import { GeneralNoteModal } from '../components/GeneralNoteModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
 import { SettingsScreen } from './SettingsScreen';
@@ -23,7 +24,10 @@ interface LibraryScreenProps {
   progressByBook: Readonly<Record<string, number>>;
   importing: boolean;
   onOpenBook: (book: Book) => void;
-  onImportBook: () => void;
+  importProgress: ImportFilesProgress | null;
+  canImportFolder: boolean;
+  onImportFiles: () => void;
+  onImportFolder: () => void;
   onRemoveBook: (book: Book) => void;
   onSaveRank: (book: Book, rank: Rank) => void;
   onExportAnnotations: (book: Book) => Promise<void>;
@@ -41,7 +45,10 @@ export function LibraryScreen({
   progressByBook,
   importing,
   onOpenBook,
-  onImportBook,
+  importProgress,
+  canImportFolder,
+  onImportFiles,
+  onImportFolder,
   onRemoveBook,
   onSaveRank,
   onExportAnnotations,
@@ -146,7 +153,17 @@ export function LibraryScreen({
               styles.iconButtonPrimary,
               importing && styles.iconButtonDisabled,
             ]}
-            onPress={onImportBook}
+            onPress={() => {
+              if (!canImportFolder) {
+                onImportFiles();
+                return;
+              }
+              Alert.alert(t('library.import'), undefined, [
+                { text: t('app.cancel'), style: 'cancel' },
+                { text: t('library.import.folder'), onPress: onImportFolder },
+                { text: t('library.import.files'), onPress: onImportFiles },
+              ]);
+            }}
             disabled={importing}
             accessibilityRole="button"
             accessibilityLabel={t('library.import')}
@@ -163,6 +180,17 @@ export function LibraryScreen({
           </TouchableOpacity>
         </View>
       </View>
+      {importProgress && (
+        <View style={styles.importBanner} accessibilityLiveRegion="polite">
+          <Text style={styles.importBannerText} numberOfLines={1}>
+            {t('library.import.progress', {
+              current: importProgress.current,
+              done: importProgress.done + 1,
+              total: importProgress.total,
+            })}
+          </Text>
+        </View>
+      )}
       <View style={styles.content}>
         {books.length === 0 ? (
           <View style={styles.emptyState}>
@@ -313,6 +341,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6a657a',
     textAlign: 'center',
+  },
+  importBanner: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: '#2a2418',
+    borderBottomWidth: 1,
+    borderBottomColor: '#c9a24b',
+  },
+  importBannerText: {
+    fontSize: 13,
+    color: '#c9a24b',
   },
   viewSwitch: {
     paddingTop: 14,

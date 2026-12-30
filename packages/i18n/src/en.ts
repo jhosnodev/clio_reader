@@ -43,6 +43,7 @@ export const en = {
   'library.import': 'Import',
   'library.import.files': 'Import file(s)',
   'library.import.folder': 'Import folder',
+  'library.import.noBooks': 'No EPUB, PDF, CBZ or Markdown files found.',
   'library.import.book': 'Import book',
   'library.search.placeholder': 'Search your library…',
   'library.import.progress': 'Importing: {current} ({done}/{total})',
