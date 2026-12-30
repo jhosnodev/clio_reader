@@ -820,6 +820,9 @@ button.sres {
   background: rgba(var(--verdigris-rgb), 0.08);
   cursor: default;
 }
+.note.general .ntx {
+  padding-right: 56px;
+}
 .note {
   border-left: 3px solid var(--gold);
   padding: 12px 14px;
