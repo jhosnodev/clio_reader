@@ -14,13 +14,19 @@ import { useAppLifecycle } from './bridges/lifecycle';
 import { bridge } from './bridges/bridge-singleton';
 import { createDatabaseBridge } from './bridges/database';
 import { importBook, listBooks, removeBook, generateId } from '@clio-reader/library';
-import type { Book } from '@clio-reader/domain';
+import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode } from '@clio-reader/domain';
 import { detectBookFormat } from '@clio-reader/reader-core';
 import { parseEpub, extractCoverImage } from '@clio-reader/reader-epub';
 import { PdfReaderDocument } from '@clio-reader/reader-pdf';
 import { CbzReaderDocument } from '@clio-reader/reader-cbz';
 import { MarkdownReaderDocument } from '@clio-reader/reader-md';
-import { applyTheme, savePalettePreference, loadPalettePreference, getPalette } from './themes';
+import {
+  applyTheme,
+  savePalettePreference,
+  loadPalettePreference,
+  getPalette,
+  PALETTES,
+} from './themes';
 import { coerceLocale, getLocale, setLocale, type Locale } from '@clio-reader/i18n';
 import { persistLocale, useT } from './i18n';
 import { scheduleInitialSync } from './feedback/sync';
@@ -53,6 +59,16 @@ export interface ImportProgress {
   readonly current: string;
 }
 
+async function persistPaletteSettings(paletteId: string, mode: PaletteMode): Promise<void> {
+  try {
+    const settings = await repository.getUserSettings();
+    if (settings.paletteId === paletteId && settings.mode === mode) return;
+    await repository.saveUserSettings({ ...settings, paletteId, mode });
+  } catch (err) {
+    console.warn('[palette] no se pudo guardar el ajuste en la base de datos:', err);
+  }
+}
+
 export function App(): JSX.Element {
   const { t, locale } = useT();
   const [openBook, setOpenBook] = useState<OpenBook | null>(null);
@@ -60,24 +76,44 @@ export function App(): JSX.Element {
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
 
   // Theme state: palette ID + dark/light mode
-  const [paletteId, setPaletteId] = useState<string>(() => {
-    const saved = loadPalettePreference();
-    return saved?.id ?? 'clio-0';
-  });
-
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = loadPalettePreference();
-    if (saved) return saved.mode;
-    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-  });
+  const [cachedPalette] = useState(loadPalettePreference);
+  const [paletteId, setPaletteId] = useState<string>(
+    () => cachedPalette?.id ?? DEFAULT_USER_SETTINGS.paletteId,
+  );
+  const [theme, setTheme] = useState<PaletteMode>(
+    () => cachedPalette?.mode ?? DEFAULT_USER_SETTINGS.mode,
+  );
+  const paletteHydratedRef = useRef(cachedPalette !== null);
 
   const isLoadingRef = useRef(false);
 
-  // Apply theme to DOM whenever paletteId or theme changes
   useEffect(() => {
     applyTheme(paletteId, theme);
     savePalettePreference(paletteId, theme);
+    if (paletteHydratedRef.current) void persistPaletteSettings(paletteId, theme);
   }, [paletteId, theme]);
+
+  useEffect(() => {
+    if (paletteHydratedRef.current) return;
+    let cancelled = false;
+    repository
+      .getUserSettings()
+      .then((settings) => {
+        if (cancelled) return;
+        paletteHydratedRef.current = true;
+        if (PALETTES.some((palette) => palette.id === settings.paletteId)) {
+          setPaletteId(settings.paletteId);
+        }
+        setTheme(settings.mode);
+      })
+      .catch((err) => {
+        paletteHydratedRef.current = true;
+        console.warn('[palette] no se pudo leer el ajuste desde la base de datos:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
