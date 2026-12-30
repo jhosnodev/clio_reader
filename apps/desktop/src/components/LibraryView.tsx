@@ -16,7 +16,17 @@ import type {
   ReadingProgress,
 } from '@clio-reader/domain';
 import { isBookNote } from '@clio-reader/domain';
-import type { LibraryRepository } from '@clio-reader/library';
+import {
+  collectionLanguages,
+  countReadingBooks,
+  filterBookCollection,
+  getReadingStatus,
+  recentlyAddedBooks,
+  recentlyOpenedBooks,
+  type CollectionFormatFilter,
+  type CollectionSort,
+  type LibraryRepository,
+} from '@clio-reader/library';
 import {
   createBookNoteManaged,
   updateNoteManaged,
@@ -93,12 +103,6 @@ function relDate(ts: number, locale: Locale): string {
 /* ==========================================================================
    Status helpers
    ========================================================================== */
-
-function getReadingStatus(book: Book): ReadingStatus {
-  if (book.readingStatus) return book.readingStatus;
-  if (book.lastOpenedAt) return 'opened';
-  return 'unread';
-}
 
 const STATUS_KEYS: Record<ReadingStatus, MessageKey> = {
   unread: 'library.status.unread',
@@ -203,64 +207,23 @@ export function LibraryView({
     [books, repository, onLoadBooks],
   );
 
-  const recentBooks = useMemo(
+  const recentBooks = useMemo(() => recentlyOpenedBooks(books), [books]);
+  const addedBooks = useMemo(() => recentlyAddedBooks(books), [books]);
+  const availableLanguages = useMemo(() => collectionLanguages(books), [books]);
+
+  const colList = useMemo(
     () =>
-      [...books]
-        .filter((b) => b.lastOpenedAt)
-        .sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))
-        .slice(0, 5),
-    [books],
+      filterBookCollection(books, {
+        status: colStatusFilter,
+        format: colFormatFilter as CollectionFormatFilter,
+        language: colLanguageFilter,
+        query: colQuery,
+        sort: colSort as CollectionSort,
+      }),
+    [books, colStatusFilter, colFormatFilter, colLanguageFilter, colQuery, colSort],
   );
-  const addedBooks = useMemo(
-    () => [...books].sort((a, b) => b.addedAt - a.addedAt).slice(0, 5),
-    [books],
-  );
 
-  const availableLanguages = useMemo(() => {
-    const langs = new Set<string>();
-    books.forEach((b) => {
-      if (b.language) langs.add(b.language);
-    });
-    return [...langs].sort();
-  }, [books]);
-
-  const colList = useMemo(() => {
-    let list =
-      colStatusFilter === 'all'
-        ? [...books]
-        : books.filter((b) => getReadingStatus(b) === colStatusFilter);
-    if (colFormatFilter !== 'all') {
-      list = list.filter((b) => b.format === colFormatFilter);
-    }
-    if (colLanguageFilter !== 'all') {
-      list = list.filter((b) => b.language === colLanguageFilter);
-    }
-    if (colQuery) {
-      const q = colQuery.toLowerCase();
-      list = list.filter(
-        (b) =>
-          b.title.toLowerCase().includes(q) || (b.author && b.author.toLowerCase().includes(q)),
-      );
-    }
-    const statusOrder: Record<string, number> = { reading: 0, unread: 1, opened: 2 };
-    list.sort((a, b) => {
-      switch (colSort) {
-        case 'title':
-          return a.title.localeCompare(b.title, 'es');
-        case 'author':
-          return (a.author ?? '').localeCompare(b.author ?? '', 'es');
-        case 'language':
-          return (a.language ?? '').localeCompare(b.language ?? '', 'es');
-        case 'status':
-          return (statusOrder[getReadingStatus(a)] ?? 3) - (statusOrder[getReadingStatus(b)] ?? 3);
-        default:
-          return 0;
-      }
-    });
-    return list;
-  }, [books, colStatusFilter, colFormatFilter, colLanguageFilter, colQuery, colSort]);
-
-  const readingCount = books.filter((b) => getReadingStatus(b) === 'reading').length;
+  const readingCount = countReadingBooks(books);
 
   const handleHomeSearchFocus = () => {
     setColQuery(homeSearch);
