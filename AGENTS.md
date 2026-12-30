@@ -748,7 +748,7 @@ test: add integration tests for progress persistence
 - [x] Integrar `@clio-reader/annotations` en desktop (filtro/orden/búsqueda/export)
 - [x] Exportar/importar anotaciones por libro como Markdown (sección de notas)
 - [x] Reemplazar el stub `setupBookmark()` del reader (CRUD completo compartido)
-- [ ] Mobile (Android): notas (fuera de alcance desktop)
+- [x] Mobile (Android): notas, resaltados y marcadores (ver Fase 9)
 
 ### Fase 9 — Android (base construida, Etapa 3 — 🔨 en curso)
 
@@ -783,6 +783,9 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
       `ExportAnnotationsModal`; export vía caché + `expo-sharing` (share sheet
       con archivo `.md`), import vía document picker con fallback de libro igual
       que desktop (`annotations-transfer.ts`)
+- [x] Notas generales mobile (`scope: 'book'`): botón en el drawer del lector,
+      "Añadir nota general" en el menú de la tarjeta (`BookActionsModal`; el
+      `Alert` de Android solo admite 3 botones) y edición en `NotesScreen`
 - [x] Fix pan del visual viewport: `overscroll-behavior: none` en
       `.r-scroll`/`.drawer-body` + `touch-action: none` en chrome del reader
       (validado con 12 gestos por CDP)

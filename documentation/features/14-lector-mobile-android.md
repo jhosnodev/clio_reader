@@ -219,7 +219,8 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       idioma); el header queda con título + icono `+` (importar, antes botón
       de texto) + ⚙. Keys nuevas `settings.title/back/languageName.*`.
 - [x] Export/import anotaciones: largo-press en la tarjeta → menú
-      (Exportar/Importar · Eliminar · Cancelar), `ExportAnnotationsModal`,
+      (`BookActionsModal`: Añadir nota general · Exportar/Importar · Eliminar ·
+      Cancelar; antes un `Alert`, que en Android solo admite 3 botones), `ExportAnnotationsModal`,
       `annotations-transfer.ts` (`buildAnnotationsMarkdown`,
       `shareAnnotationsMarkdown` con `expo-sharing`, `importAnnotationsMarkdown`
       con fallback de libro), bridge `readFileText` y dep `expo-sharing`.
@@ -235,6 +236,11 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       compensación de scroll con reanclaje a 300 ms), adaptadores EPUB
       (`readChapterContent`) y MD, anclaje de anotaciones por sección
       (`anchorRoots`), blobs de imágenes acumulativos con reset al reinit.
+- [x] Notas generales (`scope: 'book'`, atadas solo al libro): botón "Guardar
+      como nota general" en el drawer (bundle compartido), `GeneralNoteModal`
+      desde el menú de la tarjeta (toast "Nota general guardada." en Android),
+      badge y edición en `NotesScreen`; el drain crea la nota con
+      `createBookNoteManaged`.
 - [x] Feedback Fase 1: `FeedbackPanel` RN, cola en `LocalRepository` (schema v4),
       entries en `SettingsScreen` y `loadError`.
 - [ ] Sync de feedback en mobile (Fase 2).
@@ -306,6 +312,11 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
 - [x] Lectura continua MD: ventana inicial `[Sección 1..4]`, cruce de frontera
       actualiza la activa, append al final solta la 1 y añade la 5 (`[2..5]`),
       prepend al volver restaura `[1..4]`, `scrollTop=0` estable; sin errores JS.
+- [x] Notas generales: crear desde el drawer y desde el menú de la tarjeta,
+      visibles en cualquier capítulo bajo "Notas generales", editar (drawer y
+      `NotesScreen`), borrar (drawer y `NotesScreen`), persistencia con
+      `scope: 'book'` y locator de inicio, export con sección "Notas generales"
+      y reimport que la restaura como general.
 - [x] Regresión PDF: abre, renderiza canvas `Clio PDF Test Page`,
       `Pág. 1/1 · 0%`. Regresión CBZ: imagen renderizada, `Pág. 1/3` →
       `Siguiente` → `Pág. 2/3 · 33%`; sin errores JS en logcat.

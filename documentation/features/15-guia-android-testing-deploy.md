@@ -28,8 +28,10 @@ la arquitectura host ↔ reader.
 
 ## 2. Prerequisitos (instalación desde cero)
 
-Estado detectado en esta PC: **no hay Java, `adb` ni `ANDROID_HOME`**. Sigue los
-pasos en orden; no saltes al emulador sin completar el SDK.
+Guía para instalar desde cero. En la PC de desarrollo actual el entorno ya está
+completo (JDK 17, SDK, `adb`, `ANDROID_HOME`, AVD `Medium_Phone_API_37.0`; ver
+[spec 14 §Entorno](./14-lector-mobile-android.md)). En una máquina nueva, sigue
+los pasos en orden; no saltes al emulador sin completar el SDK.
 
 ### 2.1 Node.js y pnpm
 
@@ -223,7 +225,8 @@ Desde Android Studio: botón ▶ en Device Manager.
 Desde terminal:
 
 ```bash
-emulator -avd Pixel7_API35 &
+emulator -avd Pixel7_API35 -no-snapshot -no-snapshot-save &
+# -no-snapshot: el quick-boot snapshot llegó a revertir datos de la app (spec 14)
 # espera a que el home de Android aparezca (1–3 min la primera vez)
 ```
 
@@ -388,16 +391,21 @@ necesitarás una keystore de release propia y configuración en
 
 ## 7. Checklist de pruebas
 
-- [ ] La app abre sin crash en emulador API 35.
-- [ ] Importar EPUB / PDF / CBZ / MD (document picker).
-- [ ] Abrir y navegar cada formato; el render es correcto.
-- [ ] Selección de texto / búsqueda (según capacidades del formato).
-- [ ] Progreso guardado tras cerrar y reabrir.
+> El registro detallado de lo validado vive en la
+> [spec 14 §Checklist de pruebas (emulador)](./14-lector-mobile-android.md#checklist-de-pruebas-emulador);
+> esta lista resume su estado. Los riesgos de dispositivo siguen abiertos.
+
+- [x] La app abre sin crash en emulador (AVD `Medium_Phone_API_37.0`).
+- [x] Importar EPUB / PDF / CBZ / MD (document picker).
+- [x] Abrir y navegar cada formato; el render es correcto.
+- [ ] Selección de texto / búsqueda (selección → resaltado ✅; búsqueda sin
+      validar en emulador).
+- [x] Progreso guardado tras cerrar y reabrir.
 - [ ] Preferencias globales (tema, escala) persistidas.
 - [ ] Rank guardado (`__clio_rank__`).
 - [ ] Eliminar libro borra el archivo copiado.
 - [ ] Transición a segundo plano y vuelta recarga estado.
-- [ ] PDF: worker desde `file://` no bloqueado (riesgo 1).
+- [x] PDF: worker desde `file://` no bloqueado (riesgo 1).
 - [ ] PDF grande: memoria aceptable (riesgo 2).
 - [ ] JS inyectado antes de `type="module"` (riesgo 3).
 - [ ] Carga `file://` en Android 10+ (riesgo 4).
@@ -414,7 +422,7 @@ pnpm build
 pnpm --filter @clio-reader/mobile build:reader
 
 # Emulador (Paso 1)
-emulator -avd Pixel7_API35 &
+emulator -avd Pixel7_API35 -no-snapshot -no-snapshot-save &
 adb devices
 pnpm --filter @clio-reader/mobile exec expo run:android
 
