@@ -5,6 +5,7 @@ import {
   importAnnotations,
   importAnnotationsFromMarkdown,
   readAnnotationMarkdownMeta,
+  type AnnotationMarkdownLabels,
 } from '@clio-reader/annotations';
 
 export interface AnnotationsTransferRepository {
@@ -26,11 +27,13 @@ export type ImportAnnotationsOutcome =
 export async function buildAnnotationsMarkdown(
   repo: AnnotationsTransferRepository,
   book: Book,
+  labels?: AnnotationMarkdownLabels,
 ): Promise<string> {
   const data = await exportAnnotations(repo, book.id);
   return exportAnnotationsToMarkdown(data, {
     bookTitle: book.title,
     bookFormat: book.format,
+    ...(labels ? { labels } : {}),
     ...(book.fileHash ? { fileHash: book.fileHash } : {}),
   });
 }

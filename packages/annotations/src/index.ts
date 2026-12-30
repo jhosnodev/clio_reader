@@ -67,12 +67,14 @@ export {
 
 export { exportAnnotations, importAnnotations } from './annotation-export.js';
 export {
+  DEFAULT_ANNOTATION_MARKDOWN_LABELS,
   exportAnnotationsToMarkdown,
   importAnnotationsFromMarkdown,
   readAnnotationMarkdownMeta,
 } from './annotation-markdown.js';
 export type {
   AnnotationMarkdownExportOptions,
+  AnnotationMarkdownLabels,
   AnnotationMarkdownImportResult,
   AnnotationMarkdownMeta,
 } from './annotation-markdown.js';

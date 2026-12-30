@@ -6,10 +6,32 @@ import {
   validateNoteForExport,
 } from './annotation-validator.js';
 
+/** Textos legibles del Markdown exportado; la app los aporta traducidos. */
+export interface AnnotationMarkdownLabels {
+  readonly heading: (bookTitle: string) => string;
+  readonly chapter: (number: number) => string;
+  readonly page: (number: number) => string;
+  readonly unplaced: string;
+  readonly highlight: string;
+  readonly note: string;
+  readonly bookmark: string;
+}
+
+export const DEFAULT_ANNOTATION_MARKDOWN_LABELS: AnnotationMarkdownLabels = {
+  heading: (bookTitle) => `Notes and highlights — ${bookTitle}`,
+  chapter: (number) => `Chapter ${number}`,
+  page: (number) => `Page ${number}`,
+  unplaced: 'No location',
+  highlight: 'Highlight',
+  note: 'Note',
+  bookmark: 'Bookmark',
+};
+
 export interface AnnotationMarkdownExportOptions {
   readonly bookTitle?: string;
   readonly bookFormat?: string;
   readonly fileHash?: string;
+  readonly labels?: AnnotationMarkdownLabels;
 }
 
 export interface AnnotationMarkdownImportResult {
@@ -78,17 +100,16 @@ function normalizeSelectedText(text?: string): string {
   return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
 
-function fenceSelectedText(text: string): string {
-  const normalized = normalizeSelectedText(text);
-  const hasTripleBacktick = normalized.includes('```');
-  if (hasTripleBacktick) {
-    return normalized;
-  }
-  let fence = '```';
-  while (normalized.includes(fence)) {
-    fence += '`';
-  }
-  return `${fence}\n${normalized}\n${fence}`;
+function quoteSelectedText(text: string): string {
+  return normalizeSelectedText(text)
+    .trim()
+    .split('\n')
+    .map((line) => (line.trim() ? `> ${line}` : '>'))
+    .join('\n');
+}
+
+function indentContinuation(text: string): string {
+  return normalizeSelectedText(text).trim().split('\n').join('\n  ');
 }
 
 function extractClioBlocks(
@@ -141,12 +162,12 @@ export function exportAnnotationsToMarkdown(
   lines.push('---');
   lines.push('');
 
+  const labels = options?.labels ?? DEFAULT_ANNOTATION_MARKDOWN_LABELS;
   const title = options?.bookTitle ? options.bookTitle : data.bookId;
-  lines.push(`# Notas y resaltados — ${title}`);
+  lines.push(`# ${labels.heading(title)}`);
   lines.push('');
 
-  // Order: by position heuristic using locator progression/page/anchor.start
-  const allItems = [
+  const allItems: Entry[] = [
     ...data.highlights.map((h) => ({
       type: 'highlight' as const,
       createdAt: h.createdAt,
@@ -154,37 +175,39 @@ export function exportAnnotationsToMarkdown(
     })),
     ...data.notes.map((n) => ({ type: 'note' as const, createdAt: n.createdAt, item: n })),
     ...data.bookmarks.map((b) => ({ type: 'bookmark' as const, createdAt: b.createdAt, item: b })),
-  ].sort((a, b) => {
-    const posA = getPositionKey(extractLocatorForItem(a));
-    const posB = getPositionKey(extractLocatorForItem(b));
-    if (posA !== posB) return posA - posB;
-    return a.createdAt - b.createdAt;
-  });
+  ].sort(compareEntries);
 
+  let currentSection: string | null = null;
   for (const entry of allItems) {
+    const section = sectionHeading(extractLocatorForItem(entry), labels);
+    if (section !== currentSection) {
+      lines.push(`## ${section}`);
+      lines.push('');
+      currentSection = section;
+    }
     const selected = getSelectedText(entry);
-    if (selected) {
-      lines.push(fenceSelectedText(selected));
+    if (selected?.trim()) {
+      lines.push(quoteSelectedText(selected));
       lines.push('');
     }
     if (entry.type === 'highlight') {
       const h = entry.item as Highlight;
-      lines.push(`- **Resaltado** — color \`${h.color}\`, estilo \`${h.style}\``);
+      lines.push(`- **${labels.highlight}** — \`${h.color}\`, \`${h.style}\``);
       lines.push(`  <!-- clio:highlight ${safeJson(toHighlightJson(h))} -->`);
       lines.push('');
     } else if (entry.type === 'note') {
       const n = entry.item as Note;
-      if (n.body) {
-        lines.push(`- **Nota** — ${n.body}`);
-      } else {
-        lines.push('- **Nota**');
-      }
+      lines.push(
+        n.body.trim()
+          ? `- **${labels.note}** — ${indentContinuation(n.body)}`
+          : `- **${labels.note}**`,
+      );
       lines.push(`  <!-- clio:note ${safeJson(toNoteJson(n))} -->`);
       lines.push('');
     } else if (entry.type === 'bookmark') {
       const b = entry.item as Bookmark;
-      const label = b.label ? ` — ${b.label}` : '';
-      lines.push(`- **Marcador**${label}`);
+      const label = b.label?.trim() ? ` — ${indentContinuation(b.label)}` : '';
+      lines.push(`- **${labels.bookmark}**${label}`);
       lines.push(`  <!-- clio:bookmark ${safeJson(toBookmarkJson(b))} -->`);
       lines.push('');
     }
@@ -302,15 +325,41 @@ function extractLocatorForItem(entry: Entry): ReaderLocator {
   return (entry.item as Bookmark | Note).locator;
 }
 
-function getPositionKey(locator: ReaderLocator): number {
-  let base = 0;
-  const l = locator as unknown as Record<string, unknown>;
-  if (typeof l.progression === 'number') base = l.progression;
-  else if (typeof l.positionOrder === 'number') base = l.positionOrder;
-  else if (typeof l.page === 'number') base = l.page;
-  const anchor = l['anchor'] as Record<string, unknown> | undefined;
-  const anchorStart = anchor?.['start'];
-  return base * 1_000_000 + (typeof anchorStart === 'number' ? anchorStart : 0);
+/** Capítulo (EPUB/MD, 0-based) o página (PDF/CBZ) del locator; -1 si no tiene. */
+function sectionIndex(locator: ReaderLocator): number {
+  if (locator.format === 'pdf' || locator.format === 'cbz') {
+    return typeof locator.page === 'number' ? locator.page : -1;
+  }
+  return typeof locator.positionOrder === 'number' ? locator.positionOrder : -1;
+}
+
+function sectionHeading(locator: ReaderLocator, labels: AnnotationMarkdownLabels): string {
+  const index = sectionIndex(locator);
+  if (index < 0) return labels.unplaced;
+  if (locator.format === 'pdf' || locator.format === 'cbz') return labels.page(index);
+  return labels.chapter(index + 1);
+}
+
+function withinSectionKey(locator: ReaderLocator): number {
+  if (locator.format === 'pdf' || locator.format === 'cbz') return locator.scrollY ?? 0;
+  if (locator.anchor) return locator.anchor.start;
+  return typeof locator.scrollRatio === 'number' ? locator.scrollRatio : 0;
+}
+
+function compareEntries(a: Entry, b: Entry): number {
+  const la = extractLocatorForItem(a);
+  const lb = extractLocatorForItem(b);
+  const sa = sectionIndex(la);
+  const sb = sectionIndex(lb);
+  if (sa !== sb) {
+    if (sa < 0) return 1;
+    if (sb < 0) return -1;
+    return sa - sb;
+  }
+  const wa = withinSectionKey(la);
+  const wb = withinSectionKey(lb);
+  if (wa !== wb) return wa - wb;
+  return a.createdAt - b.createdAt;
 }
 
 function toHighlightJson(h: Highlight): unknown {

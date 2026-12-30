@@ -297,6 +297,13 @@ export const es: Record<MessageKey, string> = {
   'export.importMd': 'Importar MD',
   'export.exporting': 'Exportando...',
   'export.exportMd': 'Exportar MD',
+  'export.md.heading': 'Notas y resaltados — {title}',
+  'export.md.chapter': 'Capítulo {number}',
+  'export.md.page': 'Página {number}',
+  'export.md.unplaced': 'Sin ubicación',
+  'export.md.highlight': 'Resaltado',
+  'export.md.note': 'Nota',
+  'export.md.bookmark': 'Marcador',
 
   'native.selectBook': 'Seleccionar un libro',
   'native.books': 'Libros',

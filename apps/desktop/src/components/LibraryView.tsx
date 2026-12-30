@@ -34,6 +34,7 @@ import { BrandIcon } from './BrandIcon';
 import type { ImportNotice, ImportProgress } from '../App';
 import { useT } from '../i18n';
 import {
+  annotationMarkdownLabels,
   formatDate,
   formatRelativeDate,
   translate,
@@ -1467,6 +1468,7 @@ function NotesView({
       const markdown = exportAnnotationsToMarkdown(data, {
         bookTitle: book.title,
         bookFormat: book.format,
+        labels: annotationMarkdownLabels(locale),
         ...(book.fileHash ? { fileHash: book.fileHash } : {}),
       });
       const baseName = book.title.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '');
@@ -1484,7 +1486,7 @@ function NotesView({
       console.error('Error exportando anotaciones:', err);
       setNotice({ kind: 'error', message: t('library.export.failed') });
     }
-  }, [books, repository, selectedBookId, t]);
+  }, [books, locale, repository, selectedBookId, t]);
 
   const handleImportAnnotations = useCallback(async () => {
     try {

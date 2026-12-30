@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Alert, SafeAreaView } from 'react-native';
 import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode, type Rank } from '@clio-reader/domain';
-import { coerceLocale, setLocale, type Locale } from '@clio-reader/i18n';
+import {
+  annotationMarkdownLabels,
+  coerceLocale,
+  getLocale,
+  setLocale,
+  type Locale,
+} from '@clio-reader/i18n';
 import { listBooks, removeBook } from '@clio-reader/library';
 import { LibraryScreen } from './src/screens/LibraryScreen';
 import { NotesScreen } from './src/screens/NotesScreen';
@@ -164,7 +170,11 @@ export default function App(): JSX.Element {
   const handleExportAnnotations = useCallback(
     async (book: Book): Promise<void> => {
       try {
-        const markdown = await buildAnnotationsMarkdown(repository, book);
+        const markdown = await buildAnnotationsMarkdown(
+          repository,
+          book,
+          annotationMarkdownLabels(getLocale()),
+        );
         await shareAnnotationsMarkdown(markdown, book.title);
       } catch (err) {
         console.warn('[mobile] error exportando anotaciones:', err);

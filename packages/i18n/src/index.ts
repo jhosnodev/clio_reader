@@ -12,3 +12,7 @@ export { getMessages, translate, translatePlural } from './translate.js';
 export { getLocale, setLocale, subscribeLocale, t, tp } from './store.js';
 export { formatDate, formatRelativeDate } from './dates.js';
 export { applyStaticTranslations } from './static.js';
+export {
+  annotationMarkdownLabels,
+  type AnnotationMarkdownLabelTexts,
+} from './annotation-labels.js';

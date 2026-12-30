@@ -292,6 +292,13 @@ export const en = {
   'export.importMd': 'Import MD',
   'export.exporting': 'Exporting...',
   'export.exportMd': 'Export MD',
+  'export.md.heading': 'Notes and highlights — {title}',
+  'export.md.chapter': 'Chapter {number}',
+  'export.md.page': 'Page {number}',
+  'export.md.unplaced': 'No location',
+  'export.md.highlight': 'Highlight',
+  'export.md.note': 'Note',
+  'export.md.bookmark': 'Bookmark',
 
   'native.selectBook': 'Select a book',
   'native.books': 'Books',

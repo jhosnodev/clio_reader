@@ -138,3 +138,93 @@ describe('AnnotationMarkdown', () => {
     });
   });
 });
+
+describe('exportAnnotationsToMarkdown readable part', () => {
+  const note = (
+    id: string,
+    positionOrder: number,
+    start: number,
+    extra: Partial<Note> = {},
+  ): Note => ({
+    id,
+    bookId: 'b1',
+    locator: {
+      format: 'epub',
+      href: `c${positionOrder}.xhtml`,
+      positionOrder,
+      anchor: { start, end: start + 5 },
+    },
+    selectedText: `cita ${id}`,
+    body: `nota ${id}`,
+    createdAt: TS,
+    updatedAt: TS,
+    ...extra,
+  });
+
+  it('groups by chapter in reading order and quotes the selected text', () => {
+    const md = exportAnnotationsToMarkdown({
+      bookId: 'b1',
+      bookmarks: [],
+      highlights: [],
+      notes: [note('n3', 2, 10), note('n1', 0, 50), note('n2', 0, 5)],
+      exportedAt: TS,
+    });
+    const body = md.slice(md.indexOf('# '));
+    expect(body.indexOf('## Chapter 1')).toBeLessThan(body.indexOf('## Chapter 3'));
+    expect(body.indexOf('> cita n2')).toBeLessThan(body.indexOf('> cita n1'));
+    expect(body.match(/^## /gm)).toHaveLength(2);
+    expect(body).not.toContain('```');
+  });
+
+  it('keeps multi-line quotes and notes inside their block', () => {
+    const md = exportAnnotationsToMarkdown({
+      bookId: 'b1',
+      bookmarks: [],
+      highlights: [],
+      notes: [note('n1', 0, 0, { selectedText: 'línea uno\n\nlínea dos', body: 'a\nb' })],
+      exportedAt: TS,
+    });
+    expect(md).toContain('> línea uno\n>\n> línea dos');
+    expect(md).toContain('- **Note** — a\n  b');
+  });
+
+  it('uses the labels given by the app and groups PDF pages', () => {
+    const md = exportAnnotationsToMarkdown(
+      {
+        bookId: 'b1',
+        bookmarks: [{ id: 'bm', bookId: 'b1', locator: { format: 'pdf', page: 4 }, createdAt: TS }],
+        notes: [],
+        highlights: [],
+        exportedAt: TS,
+      },
+      {
+        bookTitle: 'Libro',
+        labels: {
+          heading: (title) => `Notas — ${title}`,
+          chapter: (n) => `Capítulo ${n}`,
+          page: (n) => `Página ${n}`,
+          unplaced: 'Sin ubicación',
+          highlight: 'Resaltado',
+          note: 'Nota',
+          bookmark: 'Marcador',
+        },
+      },
+    );
+    expect(md).toContain('# Notas — Libro');
+    expect(md).toContain('## Página 4');
+    expect(md).toContain('- **Marcador**');
+  });
+
+  it('still round-trips through importAnnotationsFromMarkdown', () => {
+    const notes = [note('n1', 0, 0, { selectedText: '> no es cita\n```', body: 'x' })];
+    const md = exportAnnotationsToMarkdown({
+      bookId: 'b1',
+      bookmarks: [],
+      highlights: [],
+      notes,
+      exportedAt: TS,
+    });
+    const { result } = importAnnotationsFromMarkdown(md, 'b1');
+    expect(result.notesImported).toBe(1);
+  });
+});
