@@ -194,19 +194,24 @@ export default function App(): JSX.Element {
         await loadBooks();
         if (outcome.status === 'invalid') {
           Alert.alert(t('library.import.invalidFile'));
-        } else if (outcome.status === 'empty') {
-          Alert.alert(t('library.import.emptyFile'));
+          return;
+        }
+        const skipped =
+          outcome.skipped > 0 ? ` ${tp('library.import.annotationsSkipped', outcome.skipped)}` : '';
+        if (outcome.status === 'empty') {
+          Alert.alert(t('library.import.emptyFile') + skipped);
         } else if (outcome.status === 'wrongBook') {
           Alert.alert(
-            tp('library.import.wrongBook', outcome.total, { title: outcome.targetTitle }),
+            tp('library.import.wrongBook', outcome.total, { title: outcome.targetTitle }) + skipped,
           );
         } else if (outcome.status === 'otherBook') {
           Alert.alert(
             outcome.targetTitle,
-            tp('library.import.toOtherBook', outcome.total, { title: outcome.targetTitle }),
+            tp('library.import.toOtherBook', outcome.total, { title: outcome.targetTitle }) +
+              skipped,
           );
         } else {
-          Alert.alert(tp('library.import.toThisBook', outcome.total));
+          Alert.alert(tp('library.import.toThisBook', outcome.total) + skipped);
         }
       } catch (err) {
         console.warn('[mobile] error importando anotaciones:', err);

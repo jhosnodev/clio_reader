@@ -121,6 +121,9 @@ export const en = {
   'library.import.allFiles': 'All files',
   'library.import.invalidFile': 'The file is not a Clio Reader annotation export.',
   'library.import.emptyFile': 'The file contained no new annotations to import.',
+  'library.import.annotationsSkipped.one': '{count} damaged annotation in the file was skipped.',
+  'library.import.annotationsSkipped.other':
+    '{count} damaged annotations in the file were skipped.',
   'library.import.wrongBook.one':
     'The file belongs to another book; {count} annotation was imported into "{title}".',
   'library.import.wrongBook.other':

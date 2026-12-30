@@ -124,6 +124,9 @@ export const es: Record<MessageKey, string> = {
   'library.import.allFiles': 'Todos los archivos',
   'library.import.invalidFile': 'El archivo no es una exportación de anotaciones de Clio Reader.',
   'library.import.emptyFile': 'El archivo no contenía anotaciones nuevas para importar.',
+  'library.import.annotationsSkipped.one': 'Se descartó {count} anotación dañada del archivo.',
+  'library.import.annotationsSkipped.other':
+    'Se descartaron {count} anotaciones dañadas del archivo.',
   'library.import.wrongBook.one':
     'El archivo pertenece a otro libro; se importó {count} anotación en “{title}”.',
   'library.import.wrongBook.other':

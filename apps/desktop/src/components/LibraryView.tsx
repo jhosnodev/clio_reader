@@ -20,10 +20,8 @@ import {
   removeNoteManaged,
   removeHighlightManaged,
   exportAnnotations,
-  importAnnotations,
   exportAnnotationsToMarkdown,
-  importAnnotationsFromMarkdown,
-  readAnnotationMarkdownMeta,
+  importAnnotationsMarkdownFile,
 } from '@clio-reader/annotations';
 import { bridgeExtras } from '../bridges/bridge-singleton';
 import { NotesExportDialog } from './NotesExportDialog';
@@ -1500,70 +1498,49 @@ function NotesView({
       });
       if (!file) return;
 
-      const meta = readAnnotationMarkdownMeta(file.content);
-      const hasClioBlocks = /clio:(highlight|note|bookmark)/.test(file.content);
-      if (meta.version !== 1 && !hasClioBlocks) {
-        setNotice({
-          kind: 'error',
-          message: t('library.import.invalidFile'),
-        });
+      const outcome = await importAnnotationsMarkdownFile(
+        repository,
+        books,
+        selectedBookId,
+        file.content,
+      );
+      if (outcome.status === 'invalid') {
+        setNotice({ kind: 'error', message: t('library.import.invalidFile') });
         return;
       }
-
-      // Resolución del libro destino con fallback por desajuste.
-      let targetBookId = selectedBookId;
-      let fallback = false;
-      if (meta.bookId === selectedBookId) {
-        targetBookId = selectedBookId;
-      } else if (meta.bookId && books.some((b) => b.id === meta.bookId)) {
-        targetBookId = meta.bookId;
-      } else {
-        const hashMatch = meta.fileHash
-          ? books.find((b) => b.fileHash && b.fileHash === meta.fileHash)
-          : undefined;
-        if (hashMatch) {
-          targetBookId = hashMatch.id;
-        } else {
-          targetBookId = selectedBookId;
-          fallback = true;
-        }
-      }
-
-      const { data, result } = importAnnotationsFromMarkdown(file.content, targetBookId);
-      await importAnnotations(repository, targetBookId, data);
-
-      const total = result.bookmarksImported + result.notesImported + result.highlightsImported;
-      const targetTitle = books.find((b) => b.id === targetBookId)?.title ?? targetBookId;
-
-      if (targetBookId !== selectedBookId) {
-        setSelectedBookId(targetBookId);
+      const skipped =
+        outcome.skipped > 0 ? ` ${tp('library.import.annotationsSkipped', outcome.skipped)}` : '';
+      if (outcome.targetBookId !== selectedBookId) {
+        setSelectedBookId(outcome.targetBookId);
       } else {
         await loadNotes();
       }
-
-      if (total === 0) {
+      if (outcome.status === 'empty') {
+        setNotice({ kind: 'warn', message: t('library.import.emptyFile') + skipped });
+      } else if (outcome.status === 'wrongBook') {
         setNotice({
           kind: 'warn',
-          message: t('library.import.emptyFile'),
+          message:
+            tp('library.import.wrongBook', outcome.total, { title: outcome.targetTitle }) + skipped,
         });
-      } else if (fallback) {
-        setNotice({
-          kind: 'warn',
-          message: tp('library.import.wrongBook', total, { title: targetTitle }),
-        });
-      } else if (targetBookId !== selectedBookId) {
+      } else if (outcome.status === 'otherBook') {
         setNotice({
           kind: 'success',
-          message: tp('library.import.toOtherBook', total, { title: targetTitle }),
+          message:
+            tp('library.import.toOtherBook', outcome.total, { title: outcome.targetTitle }) +
+            skipped,
         });
       } else {
-        setNotice({ kind: 'success', message: tp('library.import.toThisBook', total) });
+        setNotice({
+          kind: skipped ? 'warn' : 'success',
+          message: tp('library.import.toThisBook', outcome.total) + skipped,
+        });
       }
     } catch (err) {
       console.error('Error importando anotaciones:', err);
       setNotice({ kind: 'error', message: t('library.import.failed') });
     }
-  }, [books, loadNotes, repository, selectedBookId, t]);
+  }, [books, loadNotes, repository, selectedBookId, t, tp]);
 
   const items = useMemo<AnnotationItem[]>(() => {
     const noteItems: AnnotationItem[] = notes.map((n) => ({

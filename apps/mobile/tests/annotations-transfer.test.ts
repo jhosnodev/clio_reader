@@ -83,7 +83,7 @@ describe('annotations-transfer', () => {
     const target = createRepo();
     const outcome = await importAnnotationsMarkdown(target, [book], book.id, markdown);
 
-    expect(outcome).toEqual({ status: 'ok', total: 2 });
+    expect(outcome).toMatchObject({ status: 'ok', total: 2 });
     expect(target.notes.map((n) => n.id)).toEqual(['note-1']);
     expect(target.highlights.map((h) => h.id)).toEqual(['hl-1']);
     expect(target.notes[0]?.bookId).toBe('book-1');
@@ -95,7 +95,7 @@ describe('annotations-transfer', () => {
     const markdown = await buildAnnotationsMarkdown(repo, book);
 
     const outcome = await importAnnotationsMarkdown(repo, [book], book.id, markdown);
-    expect(outcome).toEqual({ status: 'empty' });
+    expect(outcome).toMatchObject({ status: 'empty' });
   });
 
   it('rejects files without Clio blocks', async () => {
@@ -113,7 +113,7 @@ describe('annotations-transfer', () => {
     const target = createRepo();
     const outcome = await importAnnotationsMarkdown(target, [book], book.id, markdown);
 
-    expect(outcome).toEqual({ status: 'wrongBook', total: 1, targetTitle: book.title });
+    expect(outcome).toMatchObject({ status: 'wrongBook', total: 1, targetTitle: book.title });
     expect(target.notes[0]?.bookId).toBe('book-1');
   });
 });
