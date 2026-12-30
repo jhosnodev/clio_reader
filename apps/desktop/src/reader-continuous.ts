@@ -2,7 +2,7 @@
 export const MAX_WINDOW_CHAPTERS = 4;
 
 /** Margen de precarga, en múltiplos de la altura del viewport. */
-export const PRELOAD_MARGIN_VH = 0.75;
+export const PRELOAD_MARGIN_VH = 1.5;
 
 export interface WindowRange {
   readonly first: number;
@@ -81,7 +81,7 @@ export function sectionProgressRatio(
 
 /**
  * Precarga al acercarse al borde de la ventana cargada. `marginPx` por
- * defecto es 0.75 × altura del viewport.
+ * defecto es 1.5 × altura del viewport.
  */
 export function preloadAction(input: {
   readonly readingY: number;
