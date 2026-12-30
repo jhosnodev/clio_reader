@@ -713,6 +713,24 @@ button {
   line-height: 1.5;
   color: var(--chrome-fg);
 }
+button.sres {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  font: inherit;
+}
+.sres .snip mark {
+  background: rgba(var(--gold-rgb), 0.35);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.sres-status {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--chrome-fg-lo);
+}
 
 /* --- Notes --- */
 .note-quote {
@@ -991,6 +1009,10 @@ button {
 }
 ::highlight(clio-hl-purple) {
   background-color: rgba(192, 132, 252, 0.5);
+}
+::highlight(clio-search) {
+  background-color: rgba(var(--gold-rgb), 0.6);
+  text-decoration: underline;
 }
 
 /* --- Info --- */

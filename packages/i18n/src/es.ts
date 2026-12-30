@@ -192,6 +192,13 @@ export const es: Record<MessageKey, string> = {
   'reader.titlePlaceholder': 'Título',
   'reader.authorPlaceholder': 'Autor',
   'reader.searchPlaceholder': 'Buscar palabra o frase…',
+  'reader.search.searching': 'Buscando…',
+  'reader.search.noResults': 'Sin resultados en este libro',
+  'reader.search.unsupported': 'La búsqueda no está disponible para este formato',
+  'reader.search.failed': 'No se pudo completar la búsqueda',
+  'reader.search.limit': 'Mostrando los primeros {count} resultados',
+  'reader.search.results.one': '{count} resultado',
+  'reader.search.results.other': '{count} resultados',
   'reader.notePlaceholder':
     'Selecciona un texto para anclar la nota, o escribe una nota de página…',
   'reader.saveNote': 'Guardar nota',

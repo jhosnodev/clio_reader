@@ -241,6 +241,21 @@ export function paintActiveNoteHighlight(range: Range | null): void {
   api.highlights.set(ACTIVE_NOTE_HIGHLIGHT_NAME, new api.Highlight(range));
 }
 
+const SEARCH_HIGHLIGHT_NAME = 'clio-search';
+
+/** Marca el resultado de búsqueda seleccionado; `null` lo borra. */
+export function paintSearchHighlight(range: Range | null): void {
+  const api = highlightApi();
+  if (!api) return;
+
+  if (!range) {
+    api.highlights.delete(SEARCH_HIGHLIGHT_NAME);
+    return;
+  }
+
+  api.highlights.set(SEARCH_HIGHLIGHT_NAME, new api.Highlight(range));
+}
+
 /** Elimina los resaltados de notas del capítulo. */
 export function clearNoteHighlights(): void {
   const api = highlightApi();

@@ -17,7 +17,9 @@ import {
   OPEN_URL_SENTINEL,
   ReaderFactory,
   classifyReaderLink,
+  findTextMatches,
   hasTextAnchor,
+  isSearchableQuery,
   withTextAnchor,
 } from '@clio-reader/reader-core';
 import {
@@ -83,10 +85,12 @@ import {
   clearHighlightRanges,
   clearNoteHighlights,
   captureSelection,
+  getPlainText,
   indexChapterText,
   paintActiveNoteHighlight,
   paintHighlightRanges,
   paintNoteHighlights,
+  paintSearchHighlight,
   resolveAnchorRange,
 } from './reader-text-anchor';
 
@@ -1823,6 +1827,166 @@ function setupBookmark(): void {
 
 const CLOSE_SENTINEL = '__clio_back__';
 
+const SEARCH_MAX_RESULTS = 200;
+const SEARCH_DEBOUNCE_MS = 250;
+
+interface SearchHit {
+  readonly chapter: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+let searchReady = false;
+let searchToken = 0;
+let searchHits: SearchHit[] = [];
+const searchTextCache = new WeakMap<ReaderDocument, Map<number, string>>();
+
+async function chapterSearchText(doc: ReaderDocument, idx: number): Promise<string> {
+  let cache = searchTextCache.get(doc);
+  if (!cache) {
+    cache = new Map();
+    searchTextCache.set(doc, cache);
+  }
+  const cached = cache.get(idx);
+  if (cached !== undefined) return cached;
+  const raw = doc.getChapterContentAt ? await doc.getChapterContentAt(idx) : '';
+  const inert = document.implementation.createHTMLDocument('');
+  inert.body.innerHTML = sanitizeHtml(raw);
+  const text = getPlainText(inert.body);
+  cache.set(idx, text);
+  return text;
+}
+
+function renderSearchStatus(results: HTMLElement, message: string): void {
+  results.innerHTML = `<p class="sres-status">${escapeHtml(message)}</p>`;
+}
+
+function renderSearchResults(
+  results: HTMLElement,
+  items: readonly { readonly chapter: number; readonly snippet: string }[],
+): void {
+  const summary =
+    items.length >= SEARCH_MAX_RESULTS
+      ? t('reader.search.limit', { count: SEARCH_MAX_RESULTS })
+      : tp('reader.search.results', items.length);
+  const rows = items
+    .map(
+      (item, i) =>
+        `<button type="button" class="sres" data-hit="${i}">` +
+        `<div class="loc">${escapeHtml(t('reader.chapterShort', { n: item.chapter + 1 }))}</div>` +
+        `<div class="snip">${item.snippet}</div></button>`,
+    )
+    .join('');
+  results.innerHTML = `<p class="sres-status">${escapeHtml(summary)}</p>${rows}`;
+}
+
+async function runSearch(query: string): Promise<void> {
+  const results = document.getElementById('doc-results');
+  const doc = currentReaderDoc;
+  if (!results || !doc) return;
+  const token = ++searchToken;
+  searchHits = [];
+  paintSearchHighlight(null);
+
+  if (!isSearchableQuery(query)) {
+    results.innerHTML = '';
+    return;
+  }
+  if (!isContinuousDoc(doc) || !doc.getChapterCount) {
+    renderSearchStatus(results, t('reader.search.unsupported'));
+    return;
+  }
+
+  renderSearchStatus(results, t('reader.search.searching'));
+  try {
+    const count = await doc.getChapterCount();
+    const hits: SearchHit[] = [];
+    const items: { chapter: number; snippet: string }[] = [];
+    for (let idx = 0; idx < count && hits.length < SEARCH_MAX_RESULTS; idx++) {
+      const text = await chapterSearchText(doc, idx);
+      if (token !== searchToken) return;
+      const matches = findTextMatches(text, query, {
+        maxMatches: SEARCH_MAX_RESULTS - hits.length,
+      });
+      for (const match of matches) {
+        hits.push({ chapter: idx, start: match.start, end: match.end });
+        items.push({
+          chapter: idx,
+          snippet:
+            `…${escapeHtml(match.before)}<mark>${escapeHtml(match.match)}</mark>` +
+            `${escapeHtml(match.after)}…`,
+        });
+      }
+    }
+    if (token !== searchToken) return;
+    searchHits = hits;
+    if (hits.length === 0) {
+      renderSearchStatus(results, t('reader.search.noResults'));
+      return;
+    }
+    renderSearchResults(results, items);
+  } catch (error) {
+    if (token !== searchToken) return;
+    console.error('[reader-entry] búsqueda falló:', error);
+    renderSearchStatus(results, t('reader.search.failed'));
+  }
+}
+
+async function openSearchHit(hit: SearchHit | undefined): Promise<void> {
+  const doc = currentReaderDoc;
+  if (!hit || !doc?.goToChapter) return;
+  try {
+    await doc.goToChapter(hit.chapter);
+    await renderChapter(doc, currentPreferences);
+    const root = currentSectionElement() ?? document.getElementById('page');
+    const range = root ? indexChapterText(root).rangeForOffsets(hit.start, hit.end) : null;
+    paintSearchHighlight(range);
+    range?.startContainer.parentElement?.scrollIntoView({ block: 'center' });
+    await syncLocator();
+    await updateTocCurrent(doc);
+    closeDrawer();
+  } catch (error) {
+    console.error('[reader-entry] no se pudo abrir el resultado:', error);
+    showToast(t('reader.toc.openFailed'));
+  }
+}
+
+function resetSearch(): void {
+  searchToken++;
+  searchHits = [];
+  paintSearchHighlight(null);
+  const input = document.getElementById('doc-search') as HTMLInputElement | null;
+  const results = document.getElementById('doc-results');
+  if (input) input.value = '';
+  if (results) results.innerHTML = '';
+}
+
+function setupSearch(): void {
+  resetSearch();
+  if (searchReady) return;
+  const input = document.getElementById('doc-search') as HTMLInputElement | null;
+  const results = document.getElementById('doc-results');
+  if (!input || !results) return;
+  searchReady = true;
+
+  let debounce: ReturnType<typeof setTimeout> | null = null;
+  const schedule = (delay: number): void => {
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(() => void runSearch(input.value), delay);
+  };
+  input.addEventListener('input', () => schedule(SEARCH_DEBOUNCE_MS));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') schedule(0);
+  });
+  results.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const row = target.closest<HTMLElement>('.sres');
+    if (!row) return;
+    void openSearchHit(searchHits[Number(row.dataset.hit)]);
+  });
+}
+
 let linkNavigationReady = false;
 
 function findFragmentTarget(fragment: string, scope: ParentNode): HTMLElement | null {
@@ -2919,6 +3083,7 @@ async function main(): Promise<void> {
         setupBookmark();
         setupBack();
         setupLinkNavigation();
+        setupSearch();
         await renderTOC(currentReaderDoc);
         renderInfoPanel(data.metadata);
         setupNoteSelection();

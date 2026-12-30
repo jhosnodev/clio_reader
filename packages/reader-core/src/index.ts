@@ -36,6 +36,16 @@ export {
 } from './links.js';
 export type { ReaderLink, WebviewNavigationDecision } from './links.js';
 
+export {
+  MIN_SEARCH_QUERY_LENGTH,
+  SEARCH_CONTEXT_LENGTH,
+  findTextMatches,
+  foldText,
+  isSearchableQuery,
+  normalizeSearchQuery,
+} from './search.js';
+export type { FindTextMatchesOptions, TextMatch } from './search.js';
+
 export interface FileSource {
   readonly uri: string;
   readonly name: string;
