@@ -790,6 +790,36 @@ button.sres {
   background: linear-gradient(180deg, var(--gold-bright), var(--gold));
   color: var(--on-gold);
 }
+.note-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note-save-general {
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-weight: 600;
+  font-size: 13.5px;
+  border: 1px solid var(--chrome-line);
+  color: var(--chrome-fg);
+}
+.note-save-general:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.notes-section-title {
+  margin-top: 20px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--chrome-fg-lo);
+}
+.note.general {
+  border-left-color: var(--verdigris);
+  background: rgba(var(--verdigris-rgb), 0.08);
+  cursor: default;
+}
 .note {
   border-left: 3px solid var(--gold);
   padding: 12px 14px;

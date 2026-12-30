@@ -2370,6 +2370,7 @@ interface ReaderNoteView {
   readonly createdAt: number;
   readonly locator: string;
   readonly selectedText?: string;
+  readonly scope?: 'book';
 }
 
 interface ReaderHighlightView {
@@ -2391,6 +2392,7 @@ interface PendingNoteItem {
   readonly body: string;
   readonly locator: string;
   readonly selectedText?: string;
+  readonly scope?: 'book';
 }
 
 interface PendingNoteUpdateItem {
@@ -2588,19 +2590,51 @@ function anchorStartOf(locator: ReaderLocator): number {
     : Number.MAX_SAFE_INTEGER;
 }
 
+const NOTE_ACTION_ICONS = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  delete:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+} as const;
+
+function noteActionsHtml(n: ReaderNoteView): string {
+  return `
+      <div class="note-actions">
+        <button class="note-edit" data-note-id="${n.id}" data-note-body="${escapeHtml(n.body)}" title="${t('reader.note.edit')}" aria-label="${t('reader.note.edit')}">${NOTE_ACTION_ICONS.edit}</button>
+        <button class="note-delete" data-note-id="${n.id}" title="${t('reader.note.delete')}" aria-label="${t('reader.note.delete')}">${NOTE_ACTION_ICONS.delete}</button>
+      </div>`;
+}
+
+function generalNotesHtml(notes: readonly ReaderNoteView[]): string {
+  const general = notes.filter((n) => n.scope === 'book');
+  if (general.length === 0) return '';
+  const cards = [...general]
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map(
+      (n) => `
+    <div class="note general${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}" data-note-scope="book">
+      <div class="ntx">${escapeHtml(n.body)}</div>${noteActionsHtml(n)}
+    </div>`,
+    )
+    .join('');
+  return `<h3 class="notes-section-title">${t('reader.notes.general')}</h3>${cards}<h3 class="notes-section-title">${t('reader.notes.here')}</h3>`;
+}
+
 function renderNotesList(notes: readonly ReaderNoteView[]): void {
   const list = document.getElementById('notes-list');
   if (!list) return;
 
+  const generalHtml = generalNotesHtml(notes);
   // El locator lleva la posición vertical, así que comparamos por documento (capítulo).
   const activeLocator = parseLocator(currentLocator);
   if (!activeLocator) {
-    list.innerHTML = `<p class="notes-empty">${t('reader.notes.empty')}</p>`;
+    list.innerHTML = `${generalHtml}<p class="notes-empty">${t('reader.notes.empty')}</p>`;
+    bindNotesListActions(list);
     return;
   }
 
   const entries: NotesDrawerEntry[] = [];
   for (const note of notes) {
+    if (note.scope === 'book') continue;
     const noteLocator = parseLocator(note.locator);
     if (noteLocator && isSameDocumentPosition(noteLocator, activeLocator)) {
       entries.push({ kind: 'note', note, anchorStart: anchorStartOf(noteLocator) });
@@ -2619,31 +2653,26 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
   entries.sort((a, b) => a.anchorStart - b.anchorStart);
 
   if (entries.length === 0) {
-    list.innerHTML = `<p class="notes-empty">${t('reader.notes.empty')}</p>`;
+    list.innerHTML = `${generalHtml}<p class="notes-empty">${t('reader.notes.empty')}</p>`;
+    bindNotesListActions(list);
     return;
   }
 
-  list.innerHTML = entries
-    .map((entry) => {
-      if (entry.kind === 'note') {
-        const n = entry.note;
-        return `
+  list.innerHTML =
+    generalHtml +
+    entries
+      .map((entry) => {
+        if (entry.kind === 'note') {
+          const n = entry.note;
+          return `
     <div class="note${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}">
       ${n.selectedText ? `<div class="nquote">“${escapeHtml(n.selectedText)}”</div>` : ''}
-      <div class="ntx">${escapeHtml(n.body)}</div>
-      <div class="note-actions">
-        <button class="note-edit" data-note-id="${n.id}" data-note-body="${escapeHtml(n.body)}" title="${t('reader.note.edit')}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-        </button>
-        <button class="note-delete" data-note-id="${n.id}" title="${t('reader.note.delete')}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
+      <div class="ntx">${escapeHtml(n.body)}</div>${noteActionsHtml(n)}
     </div>
   `;
-      }
-      const h = entry.highlight;
-      return `
+        }
+        const h = entry.highlight;
+        return `
     <div class="note hl" data-hl-id="${h.id}" style="--hl-color:${h.color}">
       <div class="hl-label">
         <span class="hl-swatch" style="background:${h.color}"></span>${t('reader.highlight.label')}
@@ -2656,13 +2685,26 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
       </div>
     </div>
   `;
-    })
-    .join('');
+      })
+      .join('');
+  bindNotesListActions(list);
+}
 
+/** Entra o sale del modo edición del panel de notas. */
+function setEditingNote(noteId: string | null): void {
+  editingNoteId = noteId;
+  const saveBtn = document.getElementById('note-save');
+  if (saveBtn) saveBtn.textContent = t(noteId ? 'reader.update' : 'reader.saveNote');
+  const generalBtn = document.getElementById('note-save-general');
+  if (generalBtn) generalBtn.hidden = noteId !== null;
+}
+
+function bindNotesListActions(list: HTMLElement): void {
   list.querySelectorAll('.note').forEach((card) => {
     card.addEventListener('click', (event) => {
       const target = event.target as HTMLElement;
       if (target.closest('.note-actions')) return;
+      if ((card as HTMLElement).dataset.noteScope === 'book') return;
       const noteId = (card as HTMLElement).dataset.noteId;
       const highlightId = (card as HTMLElement).dataset.hlId;
       if (noteId) void jumpToNote(noteId);
@@ -2682,13 +2724,13 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
       const noteId = (btn as HTMLElement).dataset.noteId;
       const noteBody = (btn as HTMLElement).dataset.noteBody ?? '';
       if (noteId) {
-        editingNoteId = noteId;
         resetPendingSelection();
+        setEditingNote(noteId);
         const input = document.getElementById('note-input') as HTMLTextAreaElement | null;
-        const saveBtn = document.getElementById('note-save');
         if (input) input.value = noteBody;
-        if (saveBtn) saveBtn.textContent = t('reader.update');
-        void jumpToNote(noteId);
+        const isGeneral = currentNotes.some((n) => n.id === noteId && n.scope === 'book');
+        if (isGeneral) input?.focus();
+        else void jumpToNote(noteId);
       }
     });
   });
@@ -2953,9 +2995,7 @@ function applyPendingSelection(): void {
       locator: withTextAnchor(locator, selection.anchor),
       rect,
     };
-    editingNoteId = null;
-    const saveBtn = document.getElementById('note-save');
-    if (saveBtn) saveBtn.textContent = t('reader.saveNote');
+    setEditingNote(null);
     renderSelectionPreview();
     if (currentPanel === 'notes') return;
     showSelectionWidget();
@@ -3178,7 +3218,12 @@ function clearSelection(): void {
   activeNoteId = null;
 }
 
-function enqueueNote(payload: { body: string; locator: string; selectedText?: string }): void {
+function enqueueNote(payload: {
+  body: string;
+  locator: string;
+  selectedText?: string;
+  scope?: 'book';
+}): void {
   const queue = window.__pendingNotes ?? [];
   if (!window.__pendingNotes) window.__pendingNotes = queue;
   queue.push({
@@ -3186,6 +3231,7 @@ function enqueueNote(payload: { body: string; locator: string; selectedText?: st
     body: payload.body,
     locator: payload.locator,
     ...(payload.selectedText !== undefined ? { selectedText: payload.selectedText } : {}),
+    ...(payload.scope ? { scope: payload.scope } : {}),
   });
 }
 
@@ -3209,8 +3255,7 @@ function setupNotes(): void {
       if (!body) return;
       if (editingNoteId) {
         enqueueNoteUpdate({ noteId: editingNoteId, body });
-        editingNoteId = null;
-        saveBtn.textContent = t('reader.saveNote');
+        setEditingNote(null);
         showToast(t('reader.note.updateQueued'));
       } else if (pendingSelection) {
         enqueueNote({
@@ -3231,6 +3276,18 @@ function setupNotes(): void {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         saveBtn.click();
       }
+    });
+
+    document.getElementById('note-save-general')?.addEventListener('click', () => {
+      const body = input.value.trim();
+      if (!body) {
+        input.focus();
+        return;
+      }
+      enqueueNote({ body, locator: currentLocator, scope: 'book' });
+      showToast(t('reader.note.queuedGeneral'));
+      input.value = '';
+      clearSelection();
     });
   }
 

@@ -15,8 +15,11 @@ import type {
   Rank,
   ReadingProgress,
 } from '@clio-reader/domain';
+import { isBookNote } from '@clio-reader/domain';
 import type { LibraryRepository } from '@clio-reader/library';
 import {
+  createBookNoteManaged,
+  updateNoteManaged,
   removeNoteManaged,
   removeHighlightManaged,
   exportAnnotations,
@@ -31,6 +34,7 @@ import { PALETTES } from '../themes';
 import { BrandIcon } from './BrandIcon';
 import type { ImportNotice, ImportProgress } from '../App';
 import { useT } from '../i18n';
+import { GeneralNotesSection } from './GeneralNotesSection';
 import {
   annotationMarkdownLabels,
   formatDate,
@@ -1543,15 +1547,17 @@ function NotesView({
   }, [books, loadNotes, repository, selectedBookId, t, tp]);
 
   const items = useMemo<AnnotationItem[]>(() => {
-    const noteItems: AnnotationItem[] = notes.map((n) => ({
-      kind: 'note',
-      id: n.id,
-      bookId: n.bookId,
-      locator: n.locator,
-      body: n.body,
-      createdAt: n.createdAt,
-      ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
-    }));
+    const noteItems: AnnotationItem[] = notes
+      .filter((n) => !isBookNote(n))
+      .map((n) => ({
+        kind: 'note',
+        id: n.id,
+        bookId: n.bookId,
+        locator: n.locator,
+        body: n.body,
+        createdAt: n.createdAt,
+        ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
+      }));
     const highlightItems: AnnotationItem[] = highlights.map((h) => ({
       kind: 'highlight',
       id: h.id,
@@ -1563,6 +1569,53 @@ function NotesView({
     }));
     return sortAnnotationItems([...noteItems, ...highlightItems], sort);
   }, [notes, highlights, sort]);
+
+  const generalNotes = useMemo(() => notes.filter((n) => isBookNote(n)), [notes]);
+
+  const handleCreateGeneralNote = useCallback(
+    async (body: string): Promise<boolean> => {
+      const book = books.find((b) => b.id === selectedBookId);
+      if (!book) return false;
+      try {
+        const note = await createBookNoteManaged(repository, book.id, book.format, body);
+        setNotes((prev) => [...prev, note]);
+        return true;
+      } catch (err) {
+        console.error('Error guardando nota general:', err);
+        setNotice({ kind: 'error', message: t('library.notes.general.saveFailed') });
+        return false;
+      }
+    },
+    [books, repository, selectedBookId, t],
+  );
+
+  const handleUpdateGeneralNote = useCallback(
+    async (noteId: string, body: string): Promise<boolean> => {
+      try {
+        const note = await updateNoteManaged(repository, noteId, selectedBookId, body);
+        setNotes((prev) => prev.map((n) => (n.id === noteId ? note : n)));
+        return true;
+      } catch (err) {
+        console.error('Error actualizando nota general:', err);
+        setNotice({ kind: 'error', message: t('library.notes.general.saveFailed') });
+        return false;
+      }
+    },
+    [repository, selectedBookId, t],
+  );
+
+  const handleDeleteGeneralNote = useCallback(
+    async (noteId: string): Promise<void> => {
+      try {
+        await removeNoteManaged(repository, noteId, selectedBookId);
+        setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      } catch (err) {
+        console.error('Error eliminando nota general:', err);
+        setNotice({ kind: 'error', message: t('library.notes.general.deleteFailed') });
+      }
+    },
+    [repository, selectedBookId, t],
+  );
 
   const handleDeleteItem = useCallback(
     async (item: AnnotationItem) => {
@@ -1702,12 +1755,21 @@ function NotesView({
         </div>
       )}
 
+      {!loading && selectedBook && (
+        <GeneralNotesSection
+          notes={generalNotes}
+          onCreate={handleCreateGeneralNote}
+          onUpdate={handleUpdateGeneralNote}
+          onDelete={handleDeleteGeneralNote}
+        />
+      )}
+
       {loading ? (
         <div style={S.emptyBookmarks}>
           <div style={{ ...S.spinner, width: 24, height: 24 }} aria-hidden="true" />
           <p style={S.emptyHint}>{t('library.notes.loading')}</p>
         </div>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && generalNotes.length > 0 ? null : items.length === 0 ? (
         <div style={S.emptyBookmarks}>
           <svg
             width="40"

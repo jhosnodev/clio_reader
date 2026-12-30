@@ -377,9 +377,20 @@
               placeholder="Selecciona un texto para anclar la nota, o escribe una nota de página…"
               data-i18n-placeholder="reader.notePlaceholder"
             ></textarea>
-            <button class="note-save" id="note-save" data-i18n="reader.saveNote">
-              Guardar nota
-            </button>
+            <div class="note-buttons">
+              <button class="note-save" id="note-save" data-i18n="reader.saveNote">
+                Guardar nota
+              </button>
+              <button
+                class="note-save-general"
+                id="note-save-general"
+                data-i18n="reader.saveGeneralNote"
+                title="Una nota sobre todo el libro, no atada a esta página"
+                data-i18n-title="reader.saveGeneralNote.title"
+              >
+                Guardar como nota general
+              </button>
+            </div>
             <div id="notes-list"></div>
           </div>
           <!-- info -->

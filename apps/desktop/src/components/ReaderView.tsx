@@ -11,6 +11,7 @@ import { bridge } from '../bridges/bridge-singleton';
 import type { LibraryRepository } from '@clio-reader/library';
 import { updateProgress } from '@clio-reader/library';
 import {
+  createBookNoteManaged,
   createNoteManaged,
   listNotesManaged,
   removeNoteManaged,
@@ -210,6 +211,7 @@ export function ReaderView({
           createdAt: n.createdAt,
           locator: JSON.stringify(n.locator),
           ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
+          ...(n.scope === 'book' ? { scope: 'book' as const } : {}),
         }));
 
         const highlightsData = existingHighlights.map((h) => ({
@@ -325,6 +327,7 @@ export function ReaderView({
         createdAt: n.createdAt,
         locator: JSON.stringify(n.locator),
         ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
+        ...(n.scope === 'book' ? { scope: 'book' as const } : {}),
       }));
       await wv.executeJavaScript(
         `window.__updateNotes && window.__updateNotes(${JSON.stringify(notesData)})`,
@@ -372,6 +375,7 @@ export function ReaderView({
     readonly body: string;
     readonly locator: string;
     readonly selectedText?: string;
+    readonly scope?: 'book';
   };
   type NoteUpdateItem = { readonly key: string; readonly noteId: string; readonly body: string };
   type HighlightQueueItem = {
@@ -414,10 +418,14 @@ export function ReaderView({
         if (queue && queue.length > 0) {
           for (const item of queue) {
             try {
-              const locator = JSON.parse(item.locator);
-              await createNoteManaged(repository, bookId, locator, item.body, {
-                ...(item.selectedText !== undefined ? { selectedText: item.selectedText } : {}),
-              });
+              const locator = JSON.parse(item.locator) as ReaderLocator;
+              if (item.scope === 'book') {
+                await createBookNoteManaged(repository, bookId, locator.format, item.body);
+              } else {
+                await createNoteManaged(repository, bookId, locator, item.body, {
+                  ...(item.selectedText !== undefined ? { selectedText: item.selectedText } : {}),
+                });
+              }
               await wv.executeJavaScript('window.__noteSaved && window.__noteSaved()');
             } catch (err) {
               const message = err instanceof Error ? err.message : t('reader.noteSaveFailed');
