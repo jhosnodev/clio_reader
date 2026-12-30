@@ -2,7 +2,8 @@
 
 > **Estado:** base construida; **Etapa 3** del [roadmap](../00-vision-roadmap.md)
 > (Fase 9 en curso). Alcance ampliado con **notas, resaltados y marcadores**
-> (compartidos con desktop). Pendiente: validación en emulador/dispositivo.
+> (compartidos con desktop). Smoke en emulador ✅; pendiente: validación en
+> dispositivo físico (memoria y carga `file://`).
 
 ## Objetivo
 
@@ -31,11 +32,12 @@ Features de `apps/desktop` al cierre del plan móvil:
 
 | Prioridad | Feature                                                                             | Trabajo                    |
 | --------- | ----------------------------------------------------------------------------------- | -------------------------- |
-| **P0**    | Validar en emulador/dispositivo (worker PDF, memoria, carga `file://`, timing)      | Manual, 1 sesión           |
-| **P1**    | Notas + resaltados: init real + drain de colas + vista de anotaciones en biblioteca | `ReaderScreen` + pantallas |
-| **P1**    | Marcadores: init + drain + vista de marcadores (CRUD compartido con desktop)        | reader compartido + hosts  |
+| **P0**    | Validar en dispositivo físico (memoria, carga `file://`, timing); emulador ✅       | Manual, 1 sesión           |
+| ✅        | Notas + resaltados: init real + drain de colas + vista de anotaciones en biblioteca | `ReaderScreen` + pantallas |
+| ✅        | Marcadores: init + drain + vista de marcadores (CRUD compartido con desktop)        | reader compartido + hosts  |
 | **P2**    | Búsqueda de libros + colección (hoy solo FlatList simple)                           | `LibraryScreen`            |
-| **P3**    | Feedback, settings de app                                                           | Pantallas nuevas           |
+| ✅        | Settings de app (`SettingsScreen`) y feedback Fase 1 (cola local)                   | Pantallas nuevas           |
+| **P3**    | Sync de feedback en mobile (Fase 2)                                                 | transporte + sync          |
 
 ## Arquitectura
 
@@ -130,8 +132,8 @@ Incluido:
 
 Fuera del alcance actual (mobile):
 
-- Preferencias por libro en UI, búsqueda de libros, settings de app.
-- Feedback en mobile.
+- Preferencias por libro en UI y búsqueda de libros.
+- Sync de feedback (hoy solo cola local `received`).
 
 ## Entorno Android (estado de la PC de desarrollo)
 
@@ -233,7 +235,9 @@ tcp:8081` (Metro) y, si hace falta, `svc power stayon true` +
       compensación de scroll con reanclaje a 300 ms), adaptadores EPUB
       (`readChapterContent`) y MD, anclaje de anotaciones por sección
       (`anchorRoots`), blobs de imágenes acumulativos con reset al reinit.
-- [ ] Resto de Etapa 3 (feedback).
+- [x] Feedback Fase 1: `FeedbackPanel` RN, cola en `LocalRepository` (schema v4),
+      entries en `SettingsScreen` y `loadError`.
+- [ ] Sync de feedback en mobile (Fase 2).
 
 ## Riesgos validados en dispositivo
 

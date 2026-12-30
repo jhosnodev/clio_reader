@@ -505,12 +505,12 @@ pnpm --filter @clio-reader/desktop generate-icons
 
 ### CI (GitHub Actions)
 
-| Workflow            | Trigger                         | Qué ejecuta                                   |
-| ------------------- | ------------------------------- | --------------------------------------------- |
-| `quality.yml`       | push a `main` + PR              | `pnpm validate`                               |
-| `build-checks.yml`  | PR (paths de `apps/desktop/**`) | `build:linux` + `build:win` (sin artefactos)  |
-| `windows-build.yml` | tags `v*` + manual              | `build:win` → artefacto `clio-reader-windows` |
-| `linux-build.yml`   | tags `v*` + manual              | `build:linux` → artefacto `clio-reader-linux` |
+| Workflow           | Trigger                              | Qué ejecuta                                                                       |
+| ------------------ | ------------------------------------ | --------------------------------------------------------------------------------- |
+| `ci.yml`           | push a `main` + PR + `workflow_call` | format, lint, type-check y tests (gate obligatorio)                               |
+| `build-checks.yml` | PR (paths de `apps/desktop/**`)      | `build:linux` + `build:win` (sin artefactos)                                      |
+| `release.yml`      | push a `main` + manual               | `ci.yml` → versión + notas → builds Linux/Windows → GitHub Release con SHA256SUMS |
+| `pages.yml`        | push a `main` (`site/**`) + manual   | Página de descargas en GitHub Pages                                               |
 
 ### Aplicación mobile (Android)
 
@@ -608,7 +608,7 @@ test: add integration tests for progress persistence
 
 - Título descriptivo y conciso
 - Revisión obligatoria antes de merge
-- CI verde: `quality.yml` (`pnpm validate`) y, para cambios en `apps/desktop/**`, `build-checks.yml` (builds Linux y Windows)
+- CI verde: `ci.yml` (format, lint, type-check y tests) y, para cambios en `apps/desktop/**`, `build-checks.yml` (builds Linux y Windows)
 - Documentar decisiones técnicas en ADR si aplica
 
 ## 17. Performance objetivo
@@ -733,7 +733,7 @@ test: add integration tests for progress persistence
 ### Fase 8 — En beta (feedback pendiente; mejoras siguientes)
 
 - [x] CRUD de notas en el reader (crear/listar/editar/eliminar)
-- [ ] CRUD de marcadores: crear desde el reader (resto del CRUD ya existe). **Pendiente: no funcional.** Icono de marcadores comentado en `LibraryView.tsx` (rail) y en `reader.html` (`r-mark`) hasta completar el CRUD.
+- [x] CRUD de marcadores: crear desde el reader (`#r-mark` + `setupBookmark()` + drain en `ReaderView`) y vista `BookmarksView` reactivada en el rail de `LibraryView`
 - [x] Asociar a `bookId`, locator, posición normalizada, fecha
 - [x] Notas ancladas al texto seleccionado (`locator.anchor` + `selectedText`)
 - [x] Resaltado de texto en EPUB/MD (widget flotante, 6 colores, optimista + persistencia)
