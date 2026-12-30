@@ -1119,7 +1119,7 @@ function BookmarksView({
 }: {
   books: readonly Book[];
   repository: LibraryRepository;
-  onOpen: (book: Book) => void;
+  onOpen: (book: Book, initialLocator?: string) => void;
 }): JSX.Element {
   const { t, locale, tp } = useT();
   const [bookmarks, setBookmarks] = useState<(Bookmark & { bookTitle?: string })[]>([]);
@@ -1156,9 +1156,9 @@ function BookmarksView({
   );
 
   const handleOpenBook = useCallback(
-    (bookId: string) => {
+    (bookId: string, locator: ReaderLocator) => {
       const book = books.find((b) => b.id === bookId);
-      if (book) onOpen(book);
+      if (book) onOpen(book, JSON.stringify(locator));
     },
     [books, onOpen],
   );
@@ -1225,9 +1225,9 @@ function BookmarksView({
           <div key={bookmark.id} style={S.bookmarkItem}>
             <div
               style={S.bookmarkContent}
-              onClick={() => handleOpenBook(bookmark.bookId)}
+              onClick={() => handleOpenBook(bookmark.bookId, bookmark.locator)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleOpenBook(bookmark.bookId);
+                if (e.key === 'Enter') handleOpenBook(bookmark.bookId, bookmark.locator);
               }}
               role="button"
               tabIndex={0}
@@ -1251,6 +1251,8 @@ function BookmarksView({
                 <div style={S.bookmarkMeta}>
                   {bookmark.label && <span>{bookmark.label}</span>}
                   {bookmark.label && <span style={S.bookmarkDot}>·</span>}
+                  <span>{fmtLocator(bookmark.locator, locale)}</span>
+                  <span style={S.bookmarkDot}>·</span>
                   <span>{fmtDate(bookmark.createdAt, locale)}</span>
                 </div>
               </div>
