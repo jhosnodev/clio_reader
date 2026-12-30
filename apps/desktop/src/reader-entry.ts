@@ -1987,6 +1987,13 @@ function setupSearch(): void {
   });
 }
 
+function setToolbarText(id: string, value: string): void {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.removeAttribute('data-i18n');
+  el.textContent = value;
+}
+
 let linkNavigationReady = false;
 
 function findFragmentTarget(fragment: string, scope: ParentNode): HTMLElement | null {
@@ -3064,12 +3071,8 @@ async function main(): Promise<void> {
         }
 
         // Populate toolbar with real metadata
-        const titleEl = document.getElementById('r-title');
-        const authorEl = document.getElementById('r-author');
-        if (titleEl && titleEl.childNodes[0]) {
-          titleEl.childNodes[0].textContent = data.metadata.title;
-        }
-        if (authorEl) authorEl.textContent = data.metadata.author ?? '';
+        setToolbarText('r-book-title', data.metadata.title);
+        setToolbarText('r-author', data.metadata.author ?? '');
 
         setUIState({ type: 'content' });
         setupNavigation(currentReaderDoc, currentPreferences);
