@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import type { Book, Rank } from '@clio-reader/domain';
 import type { Locale } from '@clio-reader/i18n';
 import { BookActionsModal } from '../components/BookActionsModal';
 import { BookCard } from '../components/BookCard';
 import { ExportAnnotationsModal } from '../components/ExportAnnotationsModal';
+import { FilterChips } from '../components/FilterChips';
+import {
+  DEFAULT_COLLECTION_FILTERS,
+  LibraryCollection,
+  type CollectionFilters,
+} from '../components/LibraryCollection';
+import { LibraryHome } from '../components/LibraryHome';
 import { GeneralNoteModal } from '../components/GeneralNoteModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
 import { SettingsScreen } from './SettingsScreen';
@@ -52,6 +59,9 @@ export function LibraryScreen({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [generalNoteBook, setGeneralNoteBook] = useState<Book | null>(null);
   const [menuBook, setMenuBook] = useState<Book | null>(null);
+  const [view, setView] = useState<'home' | 'collection'>('home');
+  const [filters, setFilters] = useState<CollectionFilters>(DEFAULT_COLLECTION_FILTERS);
+  const [focusSearch, setFocusSearch] = useState(false);
 
   const confirmRemove = (book: Book): void => {
     Alert.alert(t('library.deleteBookTitle'), t('app.deleteBookConfirm', { title: book.title }), [
@@ -61,6 +71,31 @@ export function LibraryScreen({
   };
 
   const openBookMenu = (book: Book): void => setMenuBook(book);
+
+  const openSearch = (): void => {
+    setFilters(DEFAULT_COLLECTION_FILTERS);
+    setFocusSearch(true);
+    setView('collection');
+  };
+
+  const renderCard = (item: Book, width?: number): JSX.Element => (
+    <BookCard
+      key={item.id}
+      title={item.title}
+      author={item.author}
+      format={item.format}
+      addedAt={item.addedAt}
+      lastOpenedAt={item.lastOpenedAt}
+      readingStatus={item.readingStatus}
+      rank={item.rank}
+      coverImage={item.coverImage}
+      progressPercent={progressByBook[item.id]}
+      onPress={() => onOpenBook(item)}
+      onLongPress={() => openBookMenu(item)}
+      onSaveRank={(rank) => onSaveRank(item, rank)}
+      {...(width !== undefined ? { style: { width } } : {})}
+    />
+  );
 
   const handleExport = async (): Promise<void> => {
     if (!exportBook) return;
@@ -136,29 +171,32 @@ export function LibraryScreen({
             <Text style={styles.emptyHint}>{t('library.notes.emptyBooksHint')}</Text>
           </View>
         ) : (
-          <FlatList
-            data={[...books]}
-            keyExtractor={(item) => item.id}
-            numColumns={2}
-            columnWrapperStyle={styles.row}
-            contentContainerStyle={styles.bookList}
-            renderItem={({ item }) => (
-              <BookCard
-                title={item.title}
-                author={item.author}
-                format={item.format}
-                addedAt={item.addedAt}
-                lastOpenedAt={item.lastOpenedAt}
-                readingStatus={item.readingStatus}
-                rank={item.rank}
-                coverImage={item.coverImage}
-                progressPercent={progressByBook[item.id]}
-                onPress={() => onOpenBook(item)}
-                onLongPress={() => openBookMenu(item)}
-                onSaveRank={(rank) => onSaveRank(item, rank)}
+          <>
+            <View style={styles.viewSwitch}>
+              <FilterChips<'home' | 'collection'>
+                options={[
+                  { key: 'home', label: t('library.rail.home') },
+                  { key: 'collection', label: t('library.rail.collection') },
+                ]}
+                value={view}
+                onChange={(next) => {
+                  setFocusSearch(false);
+                  setView(next);
+                }}
+              />
+            </View>
+            {view === 'home' ? (
+              <LibraryHome books={books} renderCard={renderCard} onSearchPress={openSearch} />
+            ) : (
+              <LibraryCollection
+                books={books}
+                filters={filters}
+                onFiltersChange={setFilters}
+                autoFocusSearch={focusSearch}
+                renderCard={(item) => renderCard(item)}
               />
             )}
-          />
+          </>
         )}
       </View>
       <LibraryTabs tab={tab} onTabChange={onTabChange} />
@@ -276,10 +314,7 @@ const styles = StyleSheet.create({
     color: '#6a657a',
     textAlign: 'center',
   },
-  bookList: {
-    padding: 20,
-  },
-  row: {
-    justifyContent: 'space-between',
+  viewSwitch: {
+    paddingTop: 14,
   },
 });

@@ -1,5 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Pressable } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Image,
+  Pressable,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { formatRelativeDate, type MessageKey } from '@clio-reader/i18n';
 import { useT } from '../i18n';
 
@@ -19,6 +28,7 @@ interface BookCardProps {
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
   onSaveRank?: ((rank: Rank) => void) | undefined;
+  style?: StyleProp<ViewStyle>;
 }
 
 const COVER_PALETTES: [string, string][] = [
@@ -91,6 +101,7 @@ export function BookCard({
   onPress,
   onLongPress,
   onSaveRank,
+  style,
 }: BookCardProps): JSX.Element {
   const { t, tp, locale } = useT();
   const status = getStatus(readingStatus, lastOpenedAt);
@@ -108,7 +119,7 @@ export function BookCard({
 
   return (
     <TouchableOpacity
-      style={styles.card}
+      style={[styles.card, style]}
       onPress={onPress}
       onLongPress={onLongPress}
       activeOpacity={0.7}
@@ -327,8 +338,10 @@ const styles = StyleSheet.create({
   },
   cardMeta: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 7,
+    columnGap: 7,
+    rowGap: 2,
     marginTop: 5,
   },
   metaText: {
