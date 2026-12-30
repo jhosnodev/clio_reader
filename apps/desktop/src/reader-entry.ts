@@ -533,15 +533,11 @@ async function buildContinuousWindow(
   const range = initialWindow(target, count);
 
   contentEl.innerHTML = '';
-  if (readerDoc.applyPreferences) {
-    const styleEl = document.createElement('style');
-    styleEl.textContent = await readerDoc.applyPreferences(preferences);
-    contentEl.append(styleEl);
-  }
   for (let idx = range.first; idx <= range.last; idx++) {
     const section = await buildContinuousSection(readerDoc, idx);
     if (section) contentEl.append(section);
   }
+  await installThemeStyle(readerDoc, preferences, contentEl);
 
   const sections = measureContinuousSections();
   continuous = {
@@ -666,7 +662,7 @@ async function continuousAppend(state: ContinuousState): Promise<void> {
   const section = await buildContinuousSection(state.doc, target);
   const page = document.getElementById('page');
   if (!section || !page || continuous !== state) return;
-  page.append(section);
+  page.insertBefore(section, themeStyleElement(page));
   state.sections = measureContinuousSections();
   state.window = windowFromSections(state.sections);
 }
@@ -681,7 +677,7 @@ async function continuousPrepend(state: ContinuousState, scroll: HTMLElement): P
   const anchor = currentSectionElement() ?? firstEl;
   withScrollAnchor(scroll, anchor, () => {
     if (firstEl) page.insertBefore(section, firstEl);
-    else page.append(section);
+    else page.insertBefore(section, themeStyleElement(page));
   });
   state.sections = measureContinuousSections();
   state.window = windowFromSections(state.sections);
@@ -777,15 +773,7 @@ async function renderChapter(
   const resolvedHtml = await resolveImagesInHtml(readerDoc, htmlContent);
   contentEl.innerHTML = sanitizeHtml(resolvedHtml);
 
-  if (readerDoc.applyPreferences) {
-    const existingStyle = contentEl.querySelector('style');
-    if (existingStyle) existingStyle.remove();
-    const styleEl = document.createElement('style');
-    const css = await readerDoc.applyPreferences(preferences);
-    styleEl.textContent = css;
-    // Append (no prepend) para que el tema del lector gane sobre los <style> del EPUB
-    contentEl.append(styleEl);
-  }
+  await installThemeStyle(readerDoc, preferences, contentEl);
 
   await updateChapterInfo(readerDoc);
 
@@ -961,11 +949,27 @@ async function refreshReaderStyle(
   preferences: ReaderPreferences,
 ): Promise<void> {
   const contentEl = document.getElementById('page');
-  if (!contentEl || !readerDoc.applyPreferences) return;
-  const existingStyle = contentEl.querySelector('style');
-  if (existingStyle) existingStyle.remove();
+  if (!contentEl) return;
+  await installThemeStyle(readerDoc, preferences, contentEl);
+}
+
+const THEME_STYLE_ATTR = 'data-clio-theme';
+
+function themeStyleElement(contentEl: HTMLElement): HTMLStyleElement | null {
+  return contentEl.querySelector<HTMLStyleElement>(`:scope > style[${THEME_STYLE_ATTR}]`);
+}
+
+async function installThemeStyle(
+  readerDoc: ReaderDocument,
+  preferences: ReaderPreferences,
+  contentEl: HTMLElement,
+): Promise<void> {
+  if (!readerDoc.applyPreferences) return;
+  const css = await readerDoc.applyPreferences(preferences);
+  contentEl.querySelectorAll(`:scope > style[${THEME_STYLE_ATTR}]`).forEach((el) => el.remove());
   const styleEl = document.createElement('style');
-  styleEl.textContent = await readerDoc.applyPreferences(preferences);
+  styleEl.setAttribute(THEME_STYLE_ATTR, '');
+  styleEl.textContent = css;
   contentEl.append(styleEl);
 }
 
