@@ -91,6 +91,37 @@ describe('DrizzleRepository', () => {
 
       expect(books).toHaveLength(0);
     });
+
+    it('should not return a soft-deleted book from getBook', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+      await repository.removeBook('book-1');
+
+      expect(await repository.getBook('book-1')).toBeUndefined();
+    });
+
+    it('should restore a soft-deleted book when it is upserted again', async () => {
+      const book = {
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      };
+      await repository.upsertBook(book);
+      await repository.removeBook('book-1');
+      await repository.upsertBook({ ...book, title: 'Back again' });
+
+      expect((await repository.getBook('book-1'))?.title).toBe('Back again');
+      expect(await repository.listBooks()).toHaveLength(1);
+    });
   });
 
   describe('Reading Progress', () => {

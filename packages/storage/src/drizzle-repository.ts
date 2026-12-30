@@ -50,19 +50,28 @@ export class DrizzleRepository {
   }
 
   async getBook(bookId: string): Promise<Book | undefined> {
-    const result = this.db.select().from(books).where(eq(books.id, bookId)).get();
+    const result = this.db
+      .select()
+      .from(books)
+      .where(and(eq(books.id, bookId), isNull(books.deletedAt)))
+      .get();
 
     return result ? this.mapBookFromDb(result) : undefined;
   }
 
   async upsertBook(book: Book): Promise<void> {
-    const existing = await this.getBook(book.id);
+    const existing = this.db
+      .select({ id: books.id })
+      .from(books)
+      .where(eq(books.id, book.id))
+      .get();
 
     if (existing) {
       this.db
         .update(books)
         .set({
           ...this.mapBookToDb(book),
+          deletedAt: null,
           updatedAt: Math.floor(Date.now() / 1000),
         })
         .where(eq(books.id, book.id))
