@@ -794,6 +794,11 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
 - [x] Lectura continua EPUB/MD: contrato `getChapterContentAt`, ventana de
       max. 4 secciones con preload por scroll y trim con compensación;
       anclaje de anotaciones por sección; smoke EPUB (G1–G10) y MD en emulador
+- [x] Paridad de biblioteca con desktop: Inicio/Colección (búsqueda, filtros
+      y orden vía `filterBookCollection` de `@clio-reader/library`), Notas con
+      filtro por libro y orden por posición (`annotationPositionKey` de
+      `@clio-reader/annotations`), importar varios archivos o una carpeta (SAF)
+      con progreso y rechazo de archivos ilegibles
 - [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
       (ver riesgos en la spec; worker PDF ya validado ✅)
 - [ ] Retomar resto de Etapa 3 (feedback) cuando aplique

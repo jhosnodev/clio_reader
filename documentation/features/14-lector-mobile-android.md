@@ -30,14 +30,16 @@ Features de `apps/desktop` al cierre del plan móvil:
 
 ## Brecha mobile vs desktop
 
-| Prioridad | Feature                                                                             | Trabajo                    |
-| --------- | ----------------------------------------------------------------------------------- | -------------------------- |
-| **P0**    | Validar en dispositivo físico (memoria, carga `file://`, timing); emulador ✅       | Manual, 1 sesión           |
-| ✅        | Notas + resaltados: init real + drain de colas + vista de anotaciones en biblioteca | `ReaderScreen` + pantallas |
-| ✅        | Marcadores: init + drain + vista de marcadores (CRUD compartido con desktop)        | reader compartido + hosts  |
-| **P2**    | Búsqueda de libros + colección (hoy solo FlatList simple)                           | `LibraryScreen`            |
-| ✅        | Settings de app (`SettingsScreen`) y feedback Fase 1 (cola local)                   | Pantallas nuevas           |
-| **P3**    | Sync de feedback en mobile (Fase 2)                                                 | transporte + sync          |
+| Prioridad | Feature                                                                              | Trabajo                    |
+| --------- | ------------------------------------------------------------------------------------ | -------------------------- |
+| **P0**    | Validar en dispositivo físico (memoria, carga `file://`, timing); emulador ✅        | Manual, 1 sesión           |
+| ✅        | Notas + resaltados: init real + drain de colas + vista de anotaciones en biblioteca  | `ReaderScreen` + pantallas |
+| ✅        | Marcadores: init + drain + vista de marcadores (CRUD compartido con desktop)         | reader compartido + hosts  |
+| ✅        | Biblioteca Inicio/Colección: búsqueda, filtros (estado/formato/idioma) y orden       | `LibraryScreen`            |
+| ✅        | Notas: filtro por libro, orden por posición, resumen; marcadores filtrados por libro | `NotesScreen`              |
+| ✅        | Importar varios archivos o una carpeta (SAF), progreso y aviso de ilegibles          | `App` + `mobile-bridge`    |
+| ✅        | Settings de app (`SettingsScreen`) y feedback Fase 1 (cola local)                    | Pantallas nuevas           |
+| **P3**    | Sync de feedback en mobile (Fase 2)                                                  | transporte + sync          |
 
 ## Arquitectura
 
@@ -132,7 +134,7 @@ Incluido:
 
 Fuera del alcance actual (mobile):
 
-- Preferencias por libro en UI y búsqueda de libros.
+- Preferencias por libro en UI (tampoco existe en desktop).
 - Sync de feedback (hoy solo cola local `received`).
 
 ## Entorno Android (estado de la PC de desarrollo)
