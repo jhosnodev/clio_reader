@@ -803,6 +803,7 @@ export function ReaderView({
         <FileNotFoundState
           fileUri={sourceUri}
           onRelocate={handleRelocate}
+          onClose={onClose}
           isRelocating={isRelocating}
         />
       )}
@@ -871,15 +872,28 @@ function LoadingState(): JSX.Element {
 interface FileNotFoundStateProps {
   readonly fileUri: string;
   readonly onRelocate: () => void;
+  readonly onClose: () => void;
   readonly isRelocating: boolean;
+}
+
+function useEscapeKey(onEscape: () => void): void {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onEscape();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onEscape]);
 }
 
 function FileNotFoundState({
   fileUri,
   onRelocate,
+  onClose,
   isRelocating,
 }: FileNotFoundStateProps): JSX.Element {
   const { t } = useT();
+  useEscapeKey(onClose);
   return (
     <div style={styles.stateContainer}>
       <svg
@@ -898,14 +912,19 @@ function FileNotFoundState({
       <p style={styles.errorDetail}>{t('reader.fileNotFoundDetail')}</p>
       <p style={styles.errorPath}>{fileUri}</p>
       <p style={styles.errorHint}>{t('reader.fileNotFoundHint')}</p>
-      <button
-        style={styles.relocateButton}
-        onClick={onRelocate}
-        disabled={isRelocating}
-        aria-label={t('reader.relocateAria')}
-      >
-        {isRelocating ? t('reader.relocating') : t('reader.relocate')}
-      </button>
+      <div style={styles.errorActions}>
+        <button
+          style={styles.relocateButton}
+          onClick={onRelocate}
+          disabled={isRelocating}
+          aria-label={t('reader.relocateAria')}
+        >
+          {isRelocating ? t('reader.relocating') : t('reader.relocate')}
+        </button>
+        <button style={styles.secondaryButton} onClick={onClose}>
+          {t('reader.backToLibrary')}
+        </button>
+      </div>
     </div>
   );
 }
