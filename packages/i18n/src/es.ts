@@ -218,6 +218,7 @@ export const es: Record<MessageKey, string> = {
   'reader.toc.empty': 'No hay índice disponible.',
   'reader.toc.loadError': 'Error al cargar el índice.',
   'reader.toc.openFailed': 'No se pudo abrir ese capítulo',
+  'reader.link.notFound': 'No se encontró el destino de ese enlace en el libro',
   'reader.bookmark.add': 'Añadir marcador',
   'reader.bookmark.added': 'Marcador añadido',
   'reader.bookmark.removed': 'Marcador eliminado',

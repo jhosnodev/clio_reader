@@ -2,6 +2,26 @@ import { describe, it, expect } from 'vitest';
 import { interpretMessage } from '../src/reader/host-messages';
 
 describe('interpretMessage', () => {
+  it('maps the open-url sentinel for web and mail links', () => {
+    expect(interpretMessage({ __clio: true, message: '__clio_open_url__https://a.dev/x' })).toEqual(
+      {
+        type: 'openUrl',
+        url: 'https://a.dev/x',
+      },
+    );
+    expect(interpretMessage({ __clio: true, message: '__clio_open_url__mailto:a@b.c' })).toEqual({
+      type: 'openUrl',
+      url: 'mailto:a@b.c',
+    });
+  });
+
+  it('rejects open-url sentinels with unsafe schemes', () => {
+    expect(
+      interpretMessage({ __clio: true, message: '__clio_open_url__javascript:alert(1)' }),
+    ).toBeNull();
+    expect(interpretMessage({ __clio: true, message: '__clio_open_url__file:///x' })).toBeNull();
+  });
+
   it('maps the close sentinel', () => {
     expect(interpretMessage({ __clio: true, message: '__clio_back__' })).toEqual({ type: 'close' });
   });

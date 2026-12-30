@@ -27,6 +27,15 @@ export {
   parseLocator,
 } from './progress.js';
 
+export {
+  OPEN_URL_SENTINEL,
+  classifyReaderLink,
+  decideWebviewNavigation,
+  isAllowedExternalUrl,
+  isHostRootNavigation,
+} from './links.js';
+export type { ReaderLink, WebviewNavigationDecision } from './links.js';
+
 export interface FileSource {
   readonly uri: string;
   readonly name: string;

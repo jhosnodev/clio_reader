@@ -9,6 +9,7 @@ export interface DesktopBridge {
   readFile(uri: string): Promise<Uint8Array>;
   writeFileTemp(data: Uint8Array, ext: string): Promise<string>;
   checkFileExists(uri: string): Promise<boolean>;
+  openExternal(url: string): Promise<boolean>;
   getStoragePath(): string;
   onSuspend(callback: () => void): void;
   onResume(callback: () => void): void;
@@ -74,6 +75,10 @@ export function createDesktopBridge(): DesktopBridge {
     async checkFileExists(uri: string): Promise<boolean> {
       const result = await api.checkFileExists(uri);
       return result.exists;
+    },
+
+    async openExternal(url: string): Promise<boolean> {
+      return api.openExternal(url);
     },
 
     getStoragePath(): string {

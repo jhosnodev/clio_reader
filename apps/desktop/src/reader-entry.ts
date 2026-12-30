@@ -13,7 +13,13 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 import type { ReaderDocument, TocNavEntry, TocTree } from '@clio-reader/reader-core';
-import { ReaderFactory, hasTextAnchor, withTextAnchor } from '@clio-reader/reader-core';
+import {
+  OPEN_URL_SENTINEL,
+  ReaderFactory,
+  classifyReaderLink,
+  hasTextAnchor,
+  withTextAnchor,
+} from '@clio-reader/reader-core';
 import {
   DEFAULT_READER_MARGIN,
   type ReaderPreferences,
@@ -1817,6 +1823,78 @@ function setupBookmark(): void {
 
 const CLOSE_SENTINEL = '__clio_back__';
 
+let linkNavigationReady = false;
+
+function findFragmentTarget(fragment: string, scope: ParentNode): HTMLElement | null {
+  const selector = `[id="${CSS.escape(fragment)}"], a[name="${CSS.escape(fragment)}"]`;
+  return scope.querySelector<HTMLElement>(selector);
+}
+
+function scrollToFragment(fragment: string, scope?: Element | null): boolean {
+  const page = document.getElementById('page');
+  if (!page) return false;
+  const target =
+    (scope ? findFragmentTarget(fragment, scope) : null) ?? findFragmentTarget(fragment, page);
+  if (!target) return false;
+  target.scrollIntoView({ block: 'start' });
+  return true;
+}
+
+async function followInternalLink(href: string, fragment?: string): Promise<void> {
+  const readerDoc = currentReaderDoc;
+  if (!readerDoc?.goToTocHref) return;
+  try {
+    await readerDoc.goToTocHref(href);
+    await renderChapter(readerDoc, currentPreferences);
+    if (fragment) scrollToFragment(fragment, currentSectionElement());
+    await syncLocator();
+    await updateTocCurrent(readerDoc);
+  } catch (error) {
+    console.warn('[reader-entry] enlace interno no resuelto:', href, error);
+    showToast(t('reader.link.notFound'));
+  }
+}
+
+async function followFragmentLink(fragment: string, anchor: Element): Promise<void> {
+  if (scrollToFragment(fragment, anchor.closest('section.r-chapter'))) return;
+  const readerDoc = currentReaderDoc;
+  if (readerDoc?.format === 'md') {
+    await followInternalLink(`#${fragment}`);
+    return;
+  }
+  showToast(t('reader.link.notFound'));
+}
+
+function handleContentLinkClick(event: MouseEvent): void {
+  if (event.button !== 0 || event.defaultPrevented) return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const anchor = target.closest('a[href]');
+  if (!anchor || !anchor.closest('#page')) return;
+  event.preventDefault();
+
+  const link = classifyReaderLink(anchor.getAttribute('href'));
+  switch (link.kind) {
+    case 'external':
+      console.log(`${OPEN_URL_SENTINEL}${link.url}`);
+      return;
+    case 'fragment':
+      void followFragmentLink(link.fragment, anchor);
+      return;
+    case 'internal':
+      void followInternalLink(link.href, link.fragment);
+      return;
+    case 'ignore':
+      return;
+  }
+}
+
+function setupLinkNavigation(): void {
+  if (linkNavigationReady) return;
+  linkNavigationReady = true;
+  document.addEventListener('click', handleContentLinkClick, true);
+}
+
 function setupBack(): void {
   const backBtn = document.getElementById('r-back');
   if (backBtn) {
@@ -2840,6 +2918,7 @@ async function main(): Promise<void> {
         setupSettings();
         setupBookmark();
         setupBack();
+        setupLinkNavigation();
         await renderTOC(currentReaderDoc);
         renderInfoPanel(data.metadata);
         setupNoteSelection();

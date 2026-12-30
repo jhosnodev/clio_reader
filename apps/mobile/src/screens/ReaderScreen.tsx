@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   BackHandler,
+  Linking,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent } from 'react-native-webview';
@@ -339,6 +340,11 @@ export function ReaderScreen({
           break;
         case 'preferences':
           void savePreferences(message.preferences);
+          break;
+        case 'openUrl':
+          Linking.openURL(message.url).catch((err: unknown) => {
+            console.warn('[reader] no se pudo abrir el enlace externo:', err);
+          });
           break;
       }
     },

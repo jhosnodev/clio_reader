@@ -28,6 +28,11 @@ import { buildPaletteCss } from '../themes';
 import { FeedbackPanel } from './FeedbackPanel';
 import { useT } from '../i18n';
 import {
+  OPEN_URL_SENTINEL,
+  isAllowedExternalUrl,
+  isHostRootNavigation,
+} from '@clio-reader/reader-core';
+import {
   getResumePositionOrder,
   getResumeScrollRatio,
   locatorToPercent,
@@ -644,22 +649,14 @@ export function ReaderView({
     const RANK_SENTINEL = '__clio_rank__';
     const PREFERENCES_SENTINEL = '__clio_prefs__';
 
-    const isBackNavigation = (url: unknown): boolean => {
-      if (typeof url !== 'string' || url.length === 0) return false;
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        return false;
-      }
-      if (
-        parsed.protocol !== 'http:' &&
-        parsed.protocol !== 'https:' &&
-        parsed.protocol !== 'file:'
-      ) {
-        return false;
-      }
-      return parsed.pathname === '/' || parsed.pathname === '';
+    const isBackNavigation = (url: unknown): boolean =>
+      isHostRootNavigation(url, window.location.href);
+
+    const openExternalLink = (url: string): void => {
+      if (!isAllowedExternalUrl(url)) return;
+      bridge.openExternal(url).catch((err) => {
+        console.error('[reader] no se pudo abrir el enlace externo:', err);
+      });
     };
 
     const closeOnce = (): void => {
@@ -680,6 +677,10 @@ export function ReaderView({
     const handleConsoleMessage = (event: unknown): void => {
       const message = (event as { message?: string } | null)?.message ?? '';
       if (message === CLOSE_SENTINEL) handleCloseFromSentinel();
+      if (message.startsWith(OPEN_URL_SENTINEL)) {
+        openExternalLink(message.slice(OPEN_URL_SENTINEL.length));
+        return;
+      }
       if (message.startsWith(RANK_SENTINEL)) {
         try {
           const payload = JSON.parse(message.slice(RANK_SENTINEL.length)) as { rank: number };
