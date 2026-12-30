@@ -170,3 +170,33 @@ export function trimPlan(input: {
   }
   return drops;
 }
+
+function sectionBounds(
+  section: SectionBox,
+  viewportHeight: number,
+): { start: number; end: number } {
+  const start = section.index === 0 ? 0 : section.top;
+  return { start, end: Math.max(start, section.end - viewportHeight) };
+}
+
+/**
+ * scrollTop para Inicio/Fin dentro de la lectura continua: el borde del
+ * capítulo visible o, si ya se está en él, el del anterior/siguiente cargado
+ * (como al pulsar la tecla otra vez). `null` si no hay secciones.
+ */
+export function chapterBoundaryScrollTop(
+  sections: readonly SectionBox[],
+  scrollTop: number,
+  viewportHeight: number,
+  edge: 'start' | 'end',
+): number | null {
+  const at = sections.findIndex((s) => s.index === sectionIndexAt(sections, scrollTop));
+  if (at < 0) return null;
+  const bounds = (i: number) => sectionBounds(sections[i]!, viewportHeight);
+  if (edge === 'start') {
+    const { start } = bounds(at);
+    return start < scrollTop - 1 || at === 0 ? start : bounds(at - 1).start;
+  }
+  const { end } = bounds(at);
+  return end > scrollTop + 1 || at === sections.length - 1 ? end : bounds(at + 1).end;
+}

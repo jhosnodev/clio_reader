@@ -60,6 +60,7 @@ import {
   type DragMode,
 } from './reader-gestures';
 import {
+  chapterBoundaryScrollTop,
   initialWindow,
   preloadAction,
   sectionIndexAt,
@@ -1360,10 +1361,9 @@ async function jumpToBoundary(
   if (continuous) {
     const sections = measureContinuousSections();
     continuous.sections = sections;
-    const box = sections.find((s) => s.index === sectionIndexAt(sections, scroll.scrollTop));
-    if (box) {
-      const { start, end } = sectionScrollRange(box);
-      scroll.scrollTop = edge === 'start' ? start : Math.max(start, end - scroll.clientHeight);
+    const target = chapterBoundaryScrollTop(sections, scroll.scrollTop, scroll.clientHeight, edge);
+    if (target !== null) {
+      scroll.scrollTop = target;
       return;
     }
   }

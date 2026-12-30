@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chapterBoundaryScrollTop,
   MAX_WINDOW_CHAPTERS,
   initialWindow,
   preloadAction,
@@ -255,5 +256,27 @@ describe('trimPlan', () => {
     });
     expect(drops).not.toContain(2);
     expect(drops).toContain(6);
+  });
+});
+
+describe('chapterBoundaryScrollTop', () => {
+  const sections = [box(0, 0, 600), box(1, 600, 3000), box(2, 3000, 5000)];
+  const vh = 500;
+
+  it('va al inicio y al final del capítulo visible', () => {
+    expect(chapterBoundaryScrollTop(sections, 1500, vh, 'start')).toBe(600);
+    expect(chapterBoundaryScrollTop(sections, 1500, vh, 'end')).toBe(2500);
+  });
+
+  it('si el borde ya está a la vista, salta al del capítulo vecino', () => {
+    expect(chapterBoundaryScrollTop(sections, 600, vh, 'start')).toBe(0);
+    expect(chapterBoundaryScrollTop(sections, 2500, vh, 'end')).toBe(4500);
+    expect(chapterBoundaryScrollTop(sections, 450, vh, 'end')).toBe(2500);
+  });
+
+  it('se queda en el borde de la ventana cargada', () => {
+    expect(chapterBoundaryScrollTop(sections, 0, vh, 'start')).toBe(0);
+    expect(chapterBoundaryScrollTop(sections, 4500, vh, 'end')).toBe(4500);
+    expect(chapterBoundaryScrollTop([], 0, vh, 'end')).toBeNull();
   });
 });
