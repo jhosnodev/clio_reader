@@ -35,6 +35,8 @@ export function applyTheme(paletteId: string, mode: 'dark' | 'light'): void {
     cssVars.push(`--ink950-rgb:${palette.dark['ink950-rgb']}`);
     cssVars.push(`--rose-rgb:${palette.dark['rose-rgb']}`);
   }
+  // Texto sobre el velo oscuro de las portadas (rgba(--ink950-rgb)): igual en ambos modos
+  cssVars.push(`--scrim-tx:${palette.dark['tx-hi']}`);
 
   html.style.cssText = cssVars.join(';');
 
