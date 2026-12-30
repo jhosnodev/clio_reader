@@ -74,6 +74,34 @@ describe('extractToc', () => {
     expect(toc[2]!.title).toBe('Chapter 3');
   });
 
+  it('decodes entities in nav titles and hrefs', async () => {
+    const navHtml = `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<body>
+  <nav epub:type="toc">
+    <ol>
+      <li><a href="q&amp;a.xhtml#p1"><span>Questions &amp; Answers</span> &#8212; I</a></li>
+    </ol>
+  </nav>
+</body>
+</html>`;
+
+    const data = await createEpubWithToc(navHtml);
+    const opf: OpfPackage = {
+      metadata: {},
+      manifest: [
+        { id: 'nav', href: 'nav.xhtml', mediaType: 'application/xhtml+xml', properties: 'nav' },
+      ],
+      spine: [],
+      basePath: '',
+    };
+
+    const toc = await extractToc(data, opf);
+
+    expect(toc[0]!.title).toBe('Questions & Answers — I');
+    expect(toc[0]!.href).toBe('q&a.xhtml');
+  });
+
   it('extracts nested TOC entries', async () => {
     const navHtml = `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">

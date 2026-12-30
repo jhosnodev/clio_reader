@@ -71,6 +71,33 @@ describe('parseEpub', () => {
     expect(result.chapters[1]!.href).toBe('chapter2.xhtml');
   });
 
+  it('decodes entities and CDATA in metadata', async () => {
+    const opf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:title>Pride &amp; Prejudice &#8212; Vol. I</dc:title>
+    <dc:creator opf:role="aut"><![CDATA[Austen & Co.]]></dc:creator>
+    <dc:identifier id="uid">urn:x&amp;y</dc:identifier>
+  </metadata>
+  <manifest>
+    <item id="ch1" href="ch&amp;1.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine>
+    <itemref idref="ch1"/>
+  </spine>
+</package>`;
+    const data = await createTestEpub(undefined, opf, {
+      'ch&1.xhtml': '<html><body>Ch1</body></html>',
+    });
+
+    const result = await parseEpub(data);
+
+    expect(result.opf.metadata.title).toBe('Pride & Prejudice — Vol. I');
+    expect(result.opf.metadata.creator).toBe('Austen & Co.');
+    expect(result.opf.metadata.identifier).toBe('urn:x&y');
+    expect(result.chapters[0]!.href).toBe('ch&1.xhtml');
+  });
+
   it('throws EpubParseError when container.xml is missing', async () => {
     const zip = new JSZip();
     zip.file('mimetype', 'application/epub+zip');

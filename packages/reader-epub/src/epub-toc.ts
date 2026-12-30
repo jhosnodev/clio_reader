@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { decodeXmlEntities, extractXmlText } from './xml-text.js';
 
 import type { OpfPackage } from './epub-parser.js';
 
@@ -18,15 +19,15 @@ export class TocParseError extends Error {
 const MAX_TOC_DEPTH = 64;
 
 function getTagContent(xml: string, tagName: string): string | undefined {
-  const pattern = new RegExp(`<${tagName}[^>]*>([^<]*)</${tagName}>`, 'i');
+  const pattern = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)</${tagName}>`, 'i');
   const match = xml.match(pattern);
-  return match?.[1]?.trim();
+  return match?.[1] === undefined ? undefined : extractXmlText(match[1]);
 }
 
 function getTagAttribute(xml: string, tagName: string, attrName: string): string | undefined {
   const pattern = new RegExp(`<${tagName}[^>]*\\s${attrName}\\s*=\\s*["']([^"']+)["']`, 'i');
   const match = xml.match(pattern);
-  return match?.[1];
+  return match?.[1] === undefined ? undefined : decodeXmlEntities(match[1]);
 }
 
 function parseNavToc(navXml: string): TocEntry[] {
@@ -115,8 +116,8 @@ function parseNavOl(olXml: string, depth = 0): TocEntry[] {
     const aMatch = liXml.match(/<a[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
 
     if (aMatch?.[1] && aMatch?.[2]) {
-      const href = aMatch[1];
-      const title = aMatch[2].replace(/<[^>]+>/g, '').trim();
+      const href = decodeXmlEntities(aMatch[1]);
+      const title = extractXmlText(aMatch[2]);
 
       const nestedOlMatch = liXml.match(/<ol[^>]*>([\s\S]*?)<\/ol>/i);
       const children = nestedOlMatch?.[1] ? parseNavOl(nestedOlMatch[1], depth + 1) : [];

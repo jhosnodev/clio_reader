@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { decodeXmlEntities, extractXmlText } from './xml-text.js';
 
 export interface OpfManifestItem {
   readonly id: string;
@@ -49,12 +50,13 @@ export class EpubParseError extends Error {
 
 function getTagContent(xml: string, tagName: string): string | undefined {
   const patterns = [
-    new RegExp(`<${tagName}[^>]*>([^<]*)</${tagName}>`, 'i'),
-    new RegExp(`<${tagName}:[^>]*>([^<]*)</${tagName}[^>]*>`, 'i'),
+    new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)</${tagName}>`, 'i'),
+    new RegExp(`<${tagName}:[^>]*>([\\s\\S]*?)</${tagName}[^>]*>`, 'i'),
   ];
   for (const pattern of patterns) {
     const match = xml.match(pattern);
-    if (match?.[1]) return match[1].trim();
+    const text = match?.[1] === undefined ? '' : extractXmlText(match[1]);
+    if (text) return text;
   }
   return undefined;
 }
@@ -62,7 +64,7 @@ function getTagContent(xml: string, tagName: string): string | undefined {
 function getTagAttribute(xml: string, tagName: string, attrName: string): string | undefined {
   const pattern = new RegExp(`<${tagName}[^>]*\\s${attrName}\\s*=\\s*["']([^"']+)["']`, 'i');
   const match = xml.match(pattern);
-  return match?.[1];
+  return match?.[1] === undefined ? undefined : decodeXmlEntities(match[1]);
 }
 
 function parseMetadata(xml: string): OpfMetadata {

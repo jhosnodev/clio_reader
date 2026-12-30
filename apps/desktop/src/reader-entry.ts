@@ -2264,15 +2264,15 @@ function renderInfoPanel(metadata: {
     <div class="info-content">
       ${
         metadata.coverImage
-          ? `<img src="${metadata.coverImage}" class="info-cover" alt="${t('reader.info.cover')}" />`
+          ? `<img src="${escapeHtml(metadata.coverImage)}" class="info-cover" alt="${t('reader.info.cover')}" />`
           : `<div class="info-cover-placeholder" style="background:linear-gradient(150deg,${pc1},${pc2})">
-            <div class="info-cover-author">${authorLast}</div>
-            <div class="info-cover-title">${metadata.title}</div>
+            <div class="info-cover-author">${escapeHtml(authorLast)}</div>
+            <div class="info-cover-title">${escapeHtml(metadata.title)}</div>
             <div class="info-cover-glyph">${glyph}</div>
           </div>`
       }
-      <h3 class="info-title">${metadata.title}</h3>
-      ${metadata.author ? `<p class="info-author">${metadata.author}</p>` : ''}
+      <h3 class="info-title">${escapeHtml(metadata.title)}</h3>
+      ${metadata.author ? `<p class="info-author">${escapeHtml(metadata.author)}</p>` : ''}
       <p class="info-format">${t('reader.info.format', { format: metadata.format.toUpperCase() })}</p>
       <div class="info-rating">
         <svg width="0" height="0" style="position:absolute">
