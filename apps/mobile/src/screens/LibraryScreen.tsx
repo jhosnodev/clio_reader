@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react
 import { StatusBar } from 'expo-status-bar';
 import type { Book, Rank } from '@clio-reader/domain';
 import type { Locale } from '@clio-reader/i18n';
+import { BookActionsModal } from '../components/BookActionsModal';
 import { BookCard } from '../components/BookCard';
 import { ExportAnnotationsModal } from '../components/ExportAnnotationsModal';
 import { GeneralNoteModal } from '../components/GeneralNoteModal';
@@ -50,6 +51,7 @@ export function LibraryScreen({
   const [exportBusy, setExportBusy] = useState<'export' | 'import' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [generalNoteBook, setGeneralNoteBook] = useState<Book | null>(null);
+  const [menuBook, setMenuBook] = useState<Book | null>(null);
 
   const confirmRemove = (book: Book): void => {
     Alert.alert(t('library.deleteBookTitle'), t('app.deleteBookConfirm', { title: book.title }), [
@@ -58,14 +60,7 @@ export function LibraryScreen({
     ]);
   };
 
-  const openBookMenu = (book: Book): void => {
-    Alert.alert(book.title, undefined, [
-      { text: t('app.cancel'), style: 'cancel' },
-      { text: t('library.notes.general.add'), onPress: () => setGeneralNoteBook(book) },
-      { text: t('export.title'), onPress: () => setExportBook(book) },
-      { text: t('app.delete'), style: 'destructive', onPress: () => confirmRemove(book) },
-    ]);
-  };
+  const openBookMenu = (book: Book): void => setMenuBook(book);
 
   const handleExport = async (): Promise<void> => {
     if (!exportBook) return;
@@ -167,6 +162,13 @@ export function LibraryScreen({
         )}
       </View>
       <LibraryTabs tab={tab} onTabChange={onTabChange} />
+      <BookActionsModal
+        book={menuBook}
+        onAddGeneralNote={setGeneralNoteBook}
+        onTransferAnnotations={setExportBook}
+        onDelete={confirmRemove}
+        onClose={() => setMenuBook(null)}
+      />
       <ExportAnnotationsModal
         book={exportBook}
         busy={exportBusy}
