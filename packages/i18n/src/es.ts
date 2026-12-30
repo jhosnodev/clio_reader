@@ -66,6 +66,8 @@ export const es: Record<MessageKey, string> = {
   'library.filter.all': 'Todos',
   'library.filter.highlights': 'Resaltados',
   'library.filter.format': 'Formato',
+  'library.filter.book': 'Libro',
+  'library.filter.kind': 'Tipo',
   'library.filter.language': 'Idioma',
   'library.filter.sortBy': 'Ordenar por',
   'library.filter.read': 'Leídos',

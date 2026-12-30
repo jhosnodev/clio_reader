@@ -64,6 +64,8 @@ export const en = {
   'library.filter.all': 'All',
   'library.filter.highlights': 'Highlights',
   'library.filter.format': 'Format',
+  'library.filter.book': 'Book',
+  'library.filter.kind': 'Type',
   'library.filter.language': 'Language',
   'library.filter.sortBy': 'Sort by',
   'library.filter.read': 'Read',

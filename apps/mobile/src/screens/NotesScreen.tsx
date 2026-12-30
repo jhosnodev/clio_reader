@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import type { Book } from '@clio-reader/domain';
+import type { Book, ReaderLocator } from '@clio-reader/domain';
 import {
+  annotationPositionKey,
+  createBookNoteManaged,
+  formatLocatorLabel,
   listBookmarksManaged,
   listHighlightsManaged,
   listNotesManaged,
@@ -13,6 +16,7 @@ import {
 } from '@clio-reader/annotations';
 import type { LibraryRepository } from '@clio-reader/library';
 import { formatDate } from '@clio-reader/i18n';
+import { FilterChips } from '../components/FilterChips';
 import { GeneralNoteModal } from '../components/GeneralNoteModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
 import { useT } from '../i18n';
@@ -24,6 +28,7 @@ interface AnnotationItem {
   readonly bookTitle: string;
   readonly body: string;
   readonly locatorJson: string;
+  readonly locator: ReaderLocator;
   readonly createdAt: number;
   readonly preview: string;
   readonly general: boolean;
@@ -60,6 +65,7 @@ async function loadAnnotations(
           bookTitle,
           body: n.body,
           locatorJson: JSON.stringify(n.locator),
+          locator: n.locator,
           createdAt: n.createdAt,
           preview: n.selectedText ?? n.body,
           general: n.scope === 'book',
@@ -73,6 +79,7 @@ async function loadAnnotations(
           bookTitle,
           body: h.note ?? '',
           locatorJson: JSON.stringify(h.locatorStart),
+          locator: h.locatorStart,
           createdAt: h.createdAt,
           preview: h.selectedText ?? h.note ?? '',
           general: false,
@@ -86,6 +93,7 @@ async function loadAnnotations(
           bookTitle: titleById.get(b.bookId) ?? bookTitle,
           body: b.label ?? '',
           locatorJson: JSON.stringify(b.locator),
+          locator: b.locator,
           createdAt: b.createdAt,
           preview: b.label ?? '',
           general: false,
@@ -96,6 +104,8 @@ async function loadAnnotations(
 
   return items.sort((a, b) => b.createdAt - a.createdAt);
 }
+
+type NotesSort = 'date-desc' | 'date-asc' | 'position';
 
 function stripIdPrefix(id: string): string {
   const idx = id.indexOf('-');
@@ -109,12 +119,14 @@ export function NotesScreen({
   onTabChange,
   onOpenBook,
 }: NotesScreenProps): JSX.Element {
-  const { t, locale } = useT();
+  const { t, tp, locale } = useT();
   const [items, setItems] = useState<AnnotationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterKind, setFilterKind] = useState<'all' | 'note' | 'highlight' | 'bookmark'>('all');
-  const [sortOrder, setSortOrder] = useState<'date-desc' | 'date-asc'>('date-desc');
+  const [sortOrder, setSortOrder] = useState<NotesSort>('date-desc');
+  const [bookFilter, setBookFilter] = useState<string>('all');
   const [editingGeneral, setEditingGeneral] = useState<AnnotationItem | null>(null);
+  const [creatingGeneralFor, setCreatingGeneralFor] = useState<Book | null>(null);
 
   const reload = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -136,7 +148,7 @@ export function NotesScreen({
   const isBookmarksTab = tab === 'bookmarks';
 
   const visible = useMemo(() => {
-    let list = items;
+    let list = bookFilter === 'all' ? items : items.filter((i) => i.bookId === bookFilter);
     if (isBookmarksTab) {
       list = list.filter((i) => i.kind === 'bookmark');
     } else if (filterKind === 'all') {
@@ -144,10 +156,38 @@ export function NotesScreen({
     } else {
       list = list.filter((i) => i.kind === filterKind);
     }
-    return [...list].sort((a, b) =>
-      sortOrder === 'date-desc' ? b.createdAt - a.createdAt : a.createdAt - b.createdAt,
+    return [...list].sort((a, b) => {
+      if (sortOrder === 'position' && !isBookmarksTab) {
+        const byBook = a.bookTitle.localeCompare(b.bookTitle);
+        if (byBook !== 0) return byBook;
+        return annotationPositionKey(a.locator) - annotationPositionKey(b.locator);
+      }
+      return sortOrder === 'date-asc' ? a.createdAt - b.createdAt : b.createdAt - a.createdAt;
+    });
+  }, [items, filterKind, sortOrder, isBookmarksTab, bookFilter]);
+
+  const bookOptions = useMemo(() => {
+    const withItems = new Set(
+      items
+        .filter((i) => (isBookmarksTab ? i.kind === 'bookmark' : i.kind !== 'bookmark'))
+        .map((i) => i.bookId),
     );
-  }, [items, filterKind, sortOrder, isBookmarksTab]);
+    return books
+      .filter((b) => withItems.has(b.id) || b.id === bookFilter)
+      .sort((a, b) => a.title.localeCompare(b.title));
+  }, [books, items, isBookmarksTab, bookFilter]);
+
+  const selectedBook = books.find((b) => b.id === bookFilter) ?? null;
+
+  const summary = useMemo(() => {
+    if (!selectedBook || isBookmarksTab) return null;
+    const own = items.filter((i) => i.bookId === selectedBook.id);
+    return t('library.notes.summary', {
+      notes: tp('library.notes.count', own.filter((i) => i.kind === 'note').length),
+      highlights: tp('library.highlights.count', own.filter((i) => i.kind === 'highlight').length),
+      book: selectedBook.title,
+    });
+  }, [items, selectedBook, isBookmarksTab, t, tp]);
 
   const shown = visible;
 
@@ -222,6 +262,27 @@ export function NotesScreen({
     [editingGeneral, repository, t],
   );
 
+  const handleCreateGeneral = useCallback(
+    async (body: string): Promise<boolean> => {
+      if (!creatingGeneralFor) return false;
+      try {
+        await createBookNoteManaged(
+          repository,
+          creatingGeneralFor.id,
+          creatingGeneralFor.format,
+          body,
+        );
+        await reload();
+        return true;
+      } catch (err) {
+        console.warn('[mobile] error guardando nota general:', err);
+        Alert.alert(t('library.notes.general.saveFailed'));
+        return false;
+      }
+    },
+    [creatingGeneralFor, reload, repository, t],
+  );
+
   const kindLabel = (item: AnnotationItem): string =>
     item.general
       ? t('library.notes.general.badge')
@@ -240,36 +301,59 @@ export function NotesScreen({
             {isBookmarksTab ? t('library.bookmarks.title') : t('library.notes.titleFull')}
           </Text>
           <Text style={styles.sub}>
-            {isBookmarksTab ? t('library.bookmarks.subtitle') : t('library.notes.subtitle')}
+            {isBookmarksTab
+              ? t('library.bookmarks.subtitle')
+              : (summary ?? t('library.notes.subtitle'))}
           </Text>
         </View>
       </View>
 
-      {!isBookmarksTab && (
-        <View style={styles.toolbar}>
-          {(['all', 'note', 'highlight'] as const).map((k) => (
-            <TouchableOpacity
-              key={k}
-              style={[styles.chip, filterKind === k && styles.chipActive]}
-              onPress={() => setFilterKind(k)}
-            >
-              <Text style={[styles.chipText, filterKind === k && styles.chipTextActive]}>
-                {k === 'all'
-                  ? t('library.filter.all')
-                  : k === 'note'
-                    ? t('library.rail.notes')
-                    : t('library.filter.highlights')}
-              </Text>
-            </TouchableOpacity>
-          ))}
+      <View style={styles.toolbar}>
+        {bookOptions.length > 0 && (
+          <FilterChips<string>
+            label={t('library.filter.book')}
+            options={[
+              { key: 'all', label: t('library.filter.all') },
+              ...bookOptions.map((b) => ({ key: b.id, label: b.title })),
+            ]}
+            value={bookFilter}
+            onChange={setBookFilter}
+          />
+        )}
+        {!isBookmarksTab && (
+          <FilterChips<'all' | 'note' | 'highlight'>
+            label={t('library.filter.kind')}
+            options={[
+              { key: 'all', label: t('library.filter.all') },
+              { key: 'note', label: t('library.rail.notes') },
+              { key: 'highlight', label: t('library.filter.highlights') },
+            ]}
+            value={filterKind === 'bookmark' ? 'all' : filterKind}
+            onChange={setFilterKind}
+          />
+        )}
+        {!isBookmarksTab && (
+          <FilterChips<NotesSort>
+            label={t('library.notes.sort')}
+            options={[
+              { key: 'date-desc', label: t('library.notes.sortNewest') },
+              { key: 'date-asc', label: t('library.notes.sortOldest') },
+              { key: 'position', label: t('library.notes.sortPosition') },
+            ]}
+            value={sortOrder}
+            onChange={setSortOrder}
+          />
+        )}
+        {!isBookmarksTab && selectedBook && (
           <TouchableOpacity
-            style={styles.chip}
-            onPress={() => setSortOrder((s) => (s === 'date-desc' ? 'date-asc' : 'date-desc'))}
+            style={styles.addGeneral}
+            onPress={() => setCreatingGeneralFor(selectedBook)}
+            accessibilityRole="button"
           >
-            <Text style={styles.chipText}>{sortOrder === 'date-desc' ? '↓' : '↑'}</Text>
+            <Text style={styles.addGeneralText}>+ {t('library.notes.general.add')}</Text>
           </TouchableOpacity>
-        </View>
-      )}
+        )}
+      </View>
 
       <View style={styles.content}>
         {loading ? (
@@ -312,7 +396,10 @@ export function NotesScreen({
                   </Text>
                 )}
                 <View style={styles.cardBottom}>
-                  <Text style={styles.date}>{formatDate(item.createdAt, locale)}</Text>
+                  <Text style={styles.date}>
+                    {formatDate(item.createdAt, locale)}
+                    {item.general ? '' : ` · ${formatLocatorLabel(item.locator, locale)}`}
+                  </Text>
                   <TouchableOpacity
                     onPress={() => handleDelete(item)}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -333,6 +420,12 @@ export function NotesScreen({
         initialBody={editingGeneral?.body ?? ''}
         onSave={handleSaveGeneral}
         onClose={() => setEditingGeneral(null)}
+      />
+      <GeneralNoteModal
+        visible={creatingGeneralFor !== null}
+        bookTitle={creatingGeneralFor?.title ?? ''}
+        onSave={handleCreateGeneral}
+        onClose={() => setCreatingGeneralFor(null)}
       />
     </View>
   );
@@ -362,34 +455,25 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   toolbar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    paddingHorizontal: 20,
+    gap: 10,
     paddingVertical: 12,
     backgroundColor: '#16141f',
     borderBottomWidth: 1,
     borderBottomColor: '#332f47',
   },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  addGeneral: {
+    alignSelf: 'flex-start',
+    marginHorizontal: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: '#221f33',
     borderWidth: 1,
-    borderColor: '#332f47',
+    borderColor: '#85b396',
   },
-  chipActive: {
-    backgroundColor: '#c9a24b33',
-    borderColor: '#c9a24b',
-  },
-  chipText: {
+  addGeneralText: {
     fontSize: 13,
-    color: '#8b8598',
-  },
-  chipTextActive: {
-    color: '#c9a24b',
     fontWeight: '600',
+    color: '#85b396',
   },
   content: {
     flex: 1,
