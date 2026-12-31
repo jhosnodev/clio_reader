@@ -16,6 +16,7 @@ import {
 } from '@clio-reader/annotations';
 import type { LibraryRepository } from '@clio-reader/library';
 import { formatDate } from '@clio-reader/i18n';
+import { EmptyState } from '../components/EmptyState';
 import { FilterChips } from '../components/FilterChips';
 import { GeneralNoteModal } from '../components/GeneralNoteModal';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
@@ -363,15 +364,11 @@ export function NotesScreen({
             </Text>
           </View>
         ) : shown.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>{isBookmarksTab ? '🔖' : '📝'}</Text>
-            <Text style={styles.emptyTitle}>
-              {isBookmarksTab ? t('library.bookmarks.empty') : t('library.notes.emptyGlobal')}
-            </Text>
-            <Text style={styles.emptyHint}>
-              {isBookmarksTab ? t('library.bookmarks.emptyHint') : t('library.notes.createHint')}
-            </Text>
-          </View>
+          <EmptyState
+            icon={isBookmarksTab ? 'bookmarks' : 'notes'}
+            title={isBookmarksTab ? t('library.bookmarks.empty') : t('library.notes.emptyGlobal')}
+            hint={isBookmarksTab ? t('library.bookmarks.emptyHint') : t('library.notes.createHint')}
+          />
         ) : (
           <FlatList
             data={shown}
@@ -541,15 +538,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     padding: 20,
-  },
-  emptyIcon: {
-    fontSize: 40,
-    opacity: 0.4,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#cbc4ba',
   },
   emptyHint: {
     fontSize: 14,

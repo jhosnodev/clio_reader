@@ -6,6 +6,7 @@ import type { Locale } from '@clio-reader/i18n';
 import { BookActionsModal } from '../components/BookActionsModal';
 import { BookCard } from '../components/BookCard';
 import { ExportAnnotationsModal } from '../components/ExportAnnotationsModal';
+import { EmptyState } from '../components/EmptyState';
 import { FilterChips } from '../components/FilterChips';
 import {
   DEFAULT_COLLECTION_FILTERS,
@@ -193,11 +194,11 @@ export function LibraryScreen({
       )}
       <View style={styles.content}>
         {books.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>📚</Text>
-            <Text style={styles.emptyTitle}>{t('library.notes.emptyBooks')}</Text>
-            <Text style={styles.emptyHint}>{t('library.notes.emptyBooksHint')}</Text>
-          </View>
+          <EmptyState
+            icon="books"
+            title={t('library.notes.emptyBooks')}
+            hint={t('library.notes.emptyBooksHint')}
+          />
         ) : (
           <>
             <View style={styles.viewSwitch}>
@@ -320,27 +321,6 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    padding: 20,
-  },
-  emptyIcon: {
-    fontSize: 40,
-    opacity: 0.4,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#cbc4ba',
-  },
-  emptyHint: {
-    fontSize: 14,
-    color: '#6a657a',
-    textAlign: 'center',
   },
   importBanner: {
     paddingHorizontal: 20,
