@@ -167,8 +167,22 @@ export class EpubReaderDocument implements ReaderDocument {
 
   async getCurrentChapterContent(): Promise<string> {
     this.assertOpen();
+    return this.readChapterContent(this.currentChapterIndex);
+  }
 
-    const chapter = this.parsedEpub!.chapters[this.currentChapterIndex];
+  async getChapterContentAt(idx: number): Promise<string> {
+    this.assertOpen();
+    const chapters = this.parsedEpub!.chapters;
+    if (idx < 0 || idx >= chapters.length) {
+      throw new EpubNavigationError(
+        `Cannot get chapter content ${idx}: out of range (0-${chapters.length - 1})`,
+      );
+    }
+    return this.readChapterContent(idx);
+  }
+
+  private async readChapterContent(idx: number): Promise<string> {
+    const chapter = this.parsedEpub!.chapters[idx];
     if (!chapter) {
       throw new EpubNavigationError('No chapter at current index');
     }

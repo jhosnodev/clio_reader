@@ -114,9 +114,9 @@ Genera un ejecutable portable que no requiere instalación (requiere Windows o `
 
 ### Build automático en Windows (GitHub Actions)
 
-El workflow `.github/workflows/windows-build.yml` compila el instalador en
-`windows-latest` en cada tag `v*` (o manualmente desde la pestaña Actions) y
-sube el `.exe` como artifact `clio-reader-windows`.
+El workflow `.github/workflows/release.yml` compila el instalador en
+`windows-latest` en cada push a `main` (o manualmente desde la pestaña Actions),
+sube el `.exe` como artifact `clio-reader-windows` y lo publica en el GitHub Release.
 
 ### Verificar un build existente
 
@@ -154,9 +154,9 @@ pnpm --filter @clio-reader/desktop exec node scripts/verify-linux-build.mjs
 
 ### Build automático en Linux (GitHub Actions)
 
-El workflow `.github/workflows/linux-build.yml` compila en `ubuntu-latest` en
-cada tag `v*` (o manualmente) y sube AppImage + `.deb` como artifact
-`clio-reader-linux`.
+El mismo workflow `.github/workflows/release.yml` compila en `ubuntu-latest`
+y sube AppImage + `.deb` como artifact `clio-reader-linux` (también publicados
+en el GitHub Release).
 
 ## Ejecutar el build existente
 
@@ -296,7 +296,7 @@ La documentación completa se encuentra en [`documentation/`](./documentation/):
 | Fase 6 — Renderer EPUB/MD        | ✅ Completa                     |
 | Fase 7 — Progreso/settings       | ✅ En beta (feedback pendiente) |
 | Fase 8 — Marcadores/notas        | ✅ En beta (feedback pendiente) |
-| Fase 9 — Android (base lista)    | ⏸️ Etapa 3 (diferida)           |
+| Fase 9 — Android (base lista)    | 🔨 Etapa 3 (en curso)           |
 | Plugin de Obsidian (F-010)       | 🔜 Etapa 2                      |
 
 > **Beta lanzada:** Fases 7 y 8 están entregadas en la beta; a la espera de feedback de beta testers. Las mejoras pendientes viven en el roadmap (GitHub Projects).

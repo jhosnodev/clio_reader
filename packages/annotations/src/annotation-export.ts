@@ -118,28 +118,31 @@ export async function importAnnotations(
   ]);
 
   let bookmarksImported = 0;
-  for (const bookmark of bookmarks) {
-    const exists = existingBookmarks.some((b) => b.id === bookmark.id);
-    if (!exists) {
-      await repo.saveBookmark(bookmark as Bookmark);
+  const savedBookmarkIds = new Set(existingBookmarks.map((x) => x.id));
+  for (const bookmark of bookmarks as Bookmark[]) {
+    if (!savedBookmarkIds.has(bookmark.id)) {
+      savedBookmarkIds.add(bookmark.id);
+      await repo.saveBookmark(bookmark);
       bookmarksImported++;
     }
   }
 
   let notesImported = 0;
-  for (const note of notes) {
-    const exists = existingNotes.some((n) => n.id === note.id);
-    if (!exists) {
-      await repo.saveNote(note as Note);
+  const savedNoteIds = new Set(existingNotes.map((x) => x.id));
+  for (const note of notes as Note[]) {
+    if (!savedNoteIds.has(note.id)) {
+      savedNoteIds.add(note.id);
+      await repo.saveNote(note);
       notesImported++;
     }
   }
 
   let highlightsImported = 0;
-  for (const highlight of highlights) {
-    const exists = existingHighlights.some((h) => h.id === highlight.id);
-    if (!exists) {
-      await repo.saveHighlight(highlight as Highlight);
+  const savedHighlightIds = new Set(existingHighlights.map((x) => x.id));
+  for (const highlight of highlights as Highlight[]) {
+    if (!savedHighlightIds.has(highlight.id)) {
+      savedHighlightIds.add(highlight.id);
+      await repo.saveHighlight(highlight);
       highlightsImported++;
     }
   }

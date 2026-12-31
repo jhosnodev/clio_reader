@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { join, dirname, extname } from 'path';
 import { readFile, writeFile, mkdir, access, constants, readdir } from 'fs/promises';
 import { existsSync, readFileSync } from 'fs';
+import { pathToFileURL } from 'url';
 import { tmpdir, release } from 'os';
 import { randomUUID } from 'crypto';
 import type { FeedbackStatus } from '@clio-reader/domain';
@@ -11,6 +12,8 @@ import {
   migrateJsonToSqlite,
 } from '@clio-reader/storage/drizzle';
 import Database from 'better-sqlite3';
+import { coerceLocale, detectLocale, translate, type Locale } from '@clio-reader/i18n';
+import { decideWebviewNavigation, isAllowedExternalUrl } from '@clio-reader/reader-core';
 
 const __dirname = globalThis.__dirname ?? dirname(process.argv[1] ?? '');
 const isDev = !app.isPackaged;
@@ -28,6 +31,7 @@ if (!gotTheLock) {
 } else {
   let mainWindow: BrowserWindow | null = null;
   let repository: DrizzleRepository | null = null;
+  let dialogLocale: Locale = 'es';
 
   function getDataPath(): string {
     const userDataPath = app.getPath('userData');
@@ -67,6 +71,18 @@ if (!gotTheLock) {
       sqlite.pragma('foreign_keys = ON');
       const migrationSQL = readFileSync(migrationPath, 'utf-8');
       sqlite.exec(migrationSQL);
+      const userSettingsColumns = sqlite
+        .prepare('PRAGMA table_info(user_settings)')
+        .all() as Array<{ name: string }>;
+      if (!userSettingsColumns.some((column) => column.name === 'locale')) {
+        sqlite.exec('ALTER TABLE user_settings ADD COLUMN locale TEXT');
+      }
+      const notesColumns = sqlite.prepare('PRAGMA table_info(notes)').all() as Array<{
+        name: string;
+      }>;
+      if (!notesColumns.some((column) => column.name === 'scope')) {
+        sqlite.exec('ALTER TABLE notes ADD COLUMN scope TEXT');
+      }
       sqlite.close();
     }
 
@@ -134,6 +150,32 @@ if (!gotTheLock) {
     });
   }
 
+  function readerPageUrl(): string {
+    return isDev
+      ? 'http://localhost:5173/reader.html'
+      : pathToFileURL(join(__dirname, '../dist/reader.html')).href;
+  }
+
+  function openExternalSafely(url: string): void {
+    shell.openExternal(url).catch((err) => {
+      console.error('[main] openExternal falló:', err);
+    });
+  }
+
+  function guardReaderNavigation(contents: Electron.WebContents): void {
+    contents.on('will-navigate', (event, url) => {
+      const decision = decideWebviewNavigation(url, readerPageUrl());
+      if (decision === 'allow') return;
+      event.preventDefault();
+      if (decision === 'external') openExternalSafely(url);
+      else console.warn('[main] navegación del lector bloqueada:', url);
+    });
+    contents.setWindowOpenHandler(({ url }) => {
+      if (isAllowedExternalUrl(url)) openExternalSafely(url);
+      return { action: 'deny' };
+    });
+  }
+
   function setupIpcHandlers(): void {
     ipcMain.handle('pick-file', async () => {
       console.log('[main] pick-file handler invoked');
@@ -143,9 +185,12 @@ if (!gotTheLock) {
           return null;
         }
         const result = await dialog.showOpenDialog(mainWindow, {
-          title: 'Select a book',
+          title: translate(dialogLocale, 'native.selectBook'),
           filters: [
-            { name: 'Books', extensions: ['epub', 'pdf', 'cbz', 'md'] },
+            {
+              name: translate(dialogLocale, 'native.books'),
+              extensions: ['epub', 'pdf', 'cbz', 'md'],
+            },
             { name: 'EPUB', extensions: ['epub'] },
             { name: 'PDF', extensions: ['pdf'] },
             { name: 'CBZ', extensions: ['cbz'] },
@@ -179,7 +224,7 @@ if (!gotTheLock) {
           return null;
         }
         const result = await dialog.showOpenDialog(mainWindow, {
-          title: 'Select a folder with books',
+          title: translate(dialogLocale, 'native.selectFolder'),
           properties: ['openDirectory'],
         });
 
@@ -287,7 +332,7 @@ if (!gotTheLock) {
         defaultPath: data.defaultPath,
         filters: [
           { name: 'Markdown', extensions: ['md'] },
-          { name: 'All Files', extensions: ['*'] },
+          { name: translate(dialogLocale, 'native.allFiles'), extensions: ['*'] },
         ],
       });
       if (result.canceled || !result.filePath) return null;
@@ -423,6 +468,8 @@ if (!gotTheLock) {
     ipcMain.handle('repo:save-user-settings', async (_event, settings) => {
       if (!repository) throw new Error('Database not initialized');
       await repository.saveUserSettings(settings);
+      const savedLocale = coerceLocale((settings as { locale?: string } | undefined)?.locale);
+      if (savedLocale) dialogLocale = savedLocale;
     });
 
     ipcMain.handle('repo:save-feedback', async (_event, feedback) => {
@@ -453,6 +500,12 @@ if (!gotTheLock) {
       await repository.removeFeedback(feedbackId);
     });
 
+    ipcMain.handle('open-external', async (_event, url: unknown) => {
+      if (typeof url !== 'string' || !isAllowedExternalUrl(url)) return false;
+      await shell.openExternal(url);
+      return true;
+    });
+
     ipcMain.handle('get-app-info', () => {
       return {
         version: app.getVersion(),
@@ -473,6 +526,14 @@ if (!gotTheLock) {
     await ensureDataDir();
     repository = initDatabase();
 
+    dialogLocale = detectLocale(app.getLocale());
+    try {
+      const storedLocale = coerceLocale((await repository.getUserSettings()).locale);
+      if (storedLocale) dialogLocale = storedLocale;
+    } catch (err) {
+      console.warn('[main] no se pudo leer el ajuste de idioma:', err);
+    }
+
     // Reenvía la consola de cualquier webContents (incluido el <webview> del lector)
     // al proceso principal para ver los errores del lector en la terminal.
     app.on('web-contents-created', (_event, contents) => {
@@ -480,6 +541,7 @@ if (!gotTheLock) {
         const tag = contents.getType() === 'webview' ? '[reader-webview]' : '[contents]';
         console.log(tag, message, `${sourceId}:${line}`);
       });
+      if (contents.getType() === 'webview') guardReaderNavigation(contents);
     });
 
     await migrateExistingJson().catch((err) => {

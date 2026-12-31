@@ -125,6 +125,7 @@ Dentro de ese directorio se guardan `clio-reader.state.json` (blob principal), `
 │ PK id=1        INT   │ (singleton)
 │    palette_id  TEXT   │
 │    mode        TEXT   │
+│    locale      TEXT   │
 │    updated_at  INT    │
 └──────────────────────┘
 ```
@@ -285,9 +286,57 @@ CREATE TABLE user_settings (
   id INTEGER PRIMARY KEY DEFAULT 1 CHECK(id = 1),
   palette_id TEXT NOT NULL DEFAULT 'clio-3',
   mode TEXT NOT NULL DEFAULT 'dark' CHECK(mode IN ('dark','light')),
+  locale TEXT,
   updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 ```
+
+### feedback
+
+Cola local de Clio Feedback Core (Fase 1). Los envíos se guardan aquí al
+confirmar el panel; la Fase 2 los sincroniza con el backend
+(`received` → confirmación del servidor). Espejo de la tabla canónica
+del Worker/D1. Spec: `documentation/features/16-clio-feedback-core.md`.
+
+```sql
+CREATE TABLE feedback (
+  id TEXT PRIMARY KEY,
+  installation_id TEXT,
+  reaction TEXT CHECK(reaction IN (
+    'very_negative','negative','neutral','positive','very_positive'
+  )),
+  category TEXT CHECK(category IN ('bug','idea','praise','general')),
+  message TEXT,
+  app_version TEXT NOT NULL,
+  platform TEXT NOT NULL CHECK(platform IN (
+    'windows','linux','macos','android','ios'
+  )),
+  os_version TEXT,
+  area TEXT CHECK(area IN ('reader','library','annotations','settings')),
+  document_format TEXT CHECK(document_format IN ('epub','pdf','markdown','cbz')),
+  event_name TEXT,
+  locale TEXT,
+  diagnostics_consent INTEGER NOT NULL DEFAULT 0,
+  follow_up_consent INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'received' CHECK(status IN (
+    'received','queued','sent','reviewed','linked','closed'
+  )),
+  github_issue_url TEXT,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);
+
+CREATE INDEX idx_feedback_status ON feedback(status, created_at);
+```
+
+Notas:
+
+- `id` es UUID generado en el cliente (idempotencia en reintentos de sync).
+- `message` máximo 2000 caracteres (validado en dominio).
+- Estados locales de cola: `received` (pendiente de envío) → `sent`
+  (confirmado por el servidor) o `closed` (error permanente / reintentos agotados).
+- Nunca se almacena contenido de documentos, títulos ni rutas locales.
+- Retención propuesta: 180 días en el backend; la cola local se limpia
+  tras confirmar el envío.
 
 ### notes_fts
 
@@ -413,6 +462,7 @@ La tabla `user_settings` almacena la configuración global de la aplicación (si
 
 - `palette_id`: ID del tema de color (ej: 'clio-3', 'clio-5')
 - `mode`: Modo del tema ('dark' o 'light')
+- `locale`: Idioma de la UI ('en' o 'es'; opcional — si falta, se detecta de `navigator.language`/`app.getLocale()`)
 
 **Migración desde localStorage:**
 

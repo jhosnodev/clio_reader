@@ -12,8 +12,8 @@
 > **Reordenación por visión (2026-11-10):** el orden de etapas es
 > **Desktop → Plugin de Obsidian → Android**, definido en
 > [`00-vision-roadmap.md`](./00-vision-roadmap.md). El MVP es **solo Desktop
-> (Windows y Linux)**; la Fase 9 (Android) queda **⏸️ diferida a la Etapa 3**
-> con su base ya construida. Las fases 0–8, 10 y 11 corresponden a la Etapa 1;
+> (Windows y Linux)**; la Fase 9 (Android) pertenece a la **Etapa 3** y está
+> **🔨 en curso** sobre la base ya construida (no bloquea el MVP). Las fases 0–8, 10 y 11 corresponden a la Etapa 1;
 > el plugin de Obsidian (F-010) abre la Etapa 2.
 
 > **Fuente de verdad de la numeración:** la numeración de este plan se alinea con
@@ -96,7 +96,7 @@ El código de cada feature debe incluir sus pruebas cerca del módulo o en una e
 
 **Objetivo:** dejar una base reproducible antes de implementar funcionalidades.
 
-Se deben configurar TypeScript estricto, formateador, linter, verificación de tipos, runner de pruebas, aliases, variables de entorno no sensibles y scripts de CI (hoy `quality.yml` ejecuta `pnpm validate` en cada PR; `build-checks.yml` compila Linux y Windows en PRs del desktop). También se debe definir la convención de commits, nombres de branches, plantilla de pull request y plantilla de especificación de feature.
+Se deben configurar TypeScript estricto, formateador, linter, verificación de tipos, runner de pruebas, aliases, variables de entorno no sensibles y scripts de CI (hoy `ci.yml` ejecuta format, lint, type-check y tests en cada PR y push a `main`; `build-checks.yml` compila Linux y Windows en PRs del desktop). También se debe definir la convención de commits, nombres de branches, plantilla de pull request y plantilla de especificación de feature.
 
 **Entregables:** monorepo compilable, scripts `check`, `test`, `lint`, `format` y `build`, README de desarrollo y pipeline que ejecute validaciones.
 
@@ -186,21 +186,30 @@ Se implementarán crear, listar, abrir, editar y eliminar para notas; y crear, l
 
 **Salida:** el usuario puede recuperar sus anotaciones en el libro correcto sin conexión y sin perfiles.
 
-### Fase 9 — Android (base construida, Etapa 3) — **⏸️ Diferida**
+### Fase 9 — Android (base construida, Etapa 3) — **🔨 En curso**
 
-**Objetivo:** llevar el lector a Android sin duplicar el dominio. **Esta fase
-queda diferida a la Etapa 3** (ver [`00-vision-roadmap.md`](./00-vision-roadmap.md));
-el trabajo hecho se conserva y no se descarta.
+**Objetivo:** llevar el lector a Android sin duplicar el dominio. **Alcance
+Etapa 3 ampliado con notas, resaltados y marcadores** (CRUD compartido con
+desktop); el reporte de estado, la brecha mobile/desktop y el entorno Android
+viven en la spec (ver [`00-vision-roadmap.md`](./00-vision-roadmap.md)).
 
 Spec: [`features/14-lector-mobile-android.md`](./features/14-lector-mobile-android.md).
 
 El shell Expo/React Native importa, abre, navega y persiste libros reutilizando el bundle del reader de desktop dentro de `react-native-webview`, con persistencia JSON sobre `expo-file-system` (`LocalRepository`). Se comparten dominio, casos de uso, adaptadores y contratos; solo cambian selector de archivos, almacenamiento, ciclo de vida y WebView.
 
-**Retomar cuando:** dominio, repositorios y contratos de exportación (F-001) estén maduros y la Etapa 2 (Obsidian) haya validado comunidad.
+**En esta fase:** setup del entorno Android (spec §Entorno), init/drain de
+anotaciones en el host mobile, vistas de anotaciones y marcadores en la
+biblioteca, y validación en emulador (riesgos de la spec).
 
-**Pruebas obligatorias:** type-check/lint de `@clio-reader/mobile`, smoke en emulador, apertura de cada formato, persistencia tras reinicio.
+**Ya entregado además:** i18n, paletas, vista de Ajustes, export/import de
+anotaciones y feedback Fase 1 (cola local) en mobile.
 
-**Salida:** importar/abrir/leer/reanudar en Android con los mismos datos de dominio.
+**Pendiente:** validación en dispositivo físico (memoria, `file://`), sync de
+feedback en mobile, búsqueda de libros y preferencias por libro.
+
+**Pruebas obligatorias:** type-check/lint de `@clio-reader/mobile`, smoke en emulador, apertura de cada formato, persistencia tras reinicio, CRUD de notas/resaltados/marcadores.
+
+**Salida:** importar/abrir/leer/reanudar/anotar/marcar en Android con los mismos datos de dominio.
 
 ### Fase 10 — UX, accesibilidad y rendimiento
 

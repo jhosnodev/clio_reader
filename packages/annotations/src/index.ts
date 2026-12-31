@@ -51,6 +51,7 @@ export {
 } from './bookmark-manager.js';
 
 export {
+  createBookNoteManaged,
   createNoteManaged,
   listNotesManaged,
   updateNoteManaged,
@@ -67,12 +68,24 @@ export {
 
 export { exportAnnotations, importAnnotations } from './annotation-export.js';
 export {
+  DEFAULT_ANNOTATION_MARKDOWN_LABELS,
   exportAnnotationsToMarkdown,
   importAnnotationsFromMarkdown,
   readAnnotationMarkdownMeta,
 } from './annotation-markdown.js';
+export {
+  importAnnotationsMarkdownFile,
+  resolveImportTargetBook,
+} from './annotation-markdown-import.js';
+export type {
+  AnnotationsImportRepository,
+  ImportAnnotationsOutcome,
+  ImportTargetBook,
+} from './annotation-markdown-import.js';
 export type {
   AnnotationMarkdownExportOptions,
+  AnnotationMarkdownLabels,
   AnnotationMarkdownImportResult,
   AnnotationMarkdownMeta,
 } from './annotation-markdown.js';
+export { annotationPositionKey, formatLocatorLabel } from './annotation-position.js';

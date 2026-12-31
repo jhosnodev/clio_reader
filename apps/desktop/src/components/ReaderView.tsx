@@ -11,6 +11,7 @@ import { bridge } from '../bridges/bridge-singleton';
 import type { LibraryRepository } from '@clio-reader/library';
 import { updateProgress } from '@clio-reader/library';
 import {
+  createBookNoteManaged,
   createNoteManaged,
   listNotesManaged,
   removeNoteManaged,
@@ -18,13 +19,23 @@ import {
   createHighlightManaged,
   listHighlightsManaged,
   removeHighlightManaged,
+  createBookmarkManaged,
+  listBookmarksManaged,
+  removeBookmarkManaged,
 } from '@clio-reader/annotations';
 import type { FeedbackDocumentFormat, ReaderLocator, ReaderPreferences } from '@clio-reader/domain';
 import { createDefaultPreferences } from '@clio-reader/domain';
-import { getPalette, LIGHT_DEFAULTS } from '../themes';
+import { buildPaletteCss } from '../themes';
 import { FeedbackPanel } from './FeedbackPanel';
+import { useT } from '../i18n';
+import {
+  OPEN_URL_SENTINEL,
+  isAllowedExternalUrl,
+  isHostRootNavigation,
+} from '@clio-reader/reader-core';
 import {
   getResumePositionOrder,
+  getResumePageScroll,
   getResumeScrollRatio,
   locatorToPercent,
   parseLocator,
@@ -47,6 +58,7 @@ interface ReaderViewProps {
   readonly paletteId: string;
   readonly theme: 'dark' | 'light';
   readonly onClose: () => void;
+  readonly onOpened?: (() => void) | undefined;
   readonly onSaveRank?: ((rank: number) => void) | undefined;
 }
 
@@ -59,34 +71,6 @@ type FileStatus = 'checking' | 'found' | 'not-found';
 /* ==========================================================================
    Helper: build palette CSS string for webview injection
    ========================================================================== */
-
-function hexToRgb(hex: string): string {
-  const digits = hex.replace('#', '');
-  const full = digits.length === 3 ? digits.replace(/./g, (c) => c + c) : digits;
-  const value = Number.parseInt(full, 16);
-  return `${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}`;
-}
-
-function buildPaletteCss(paletteId: string, mode: 'dark' | 'light'): string {
-  const palette = getPalette(paletteId);
-  const src = mode === 'dark' ? palette.dark : LIGHT_DEFAULTS;
-  const vars: string[] = [];
-  for (const [key, val] of Object.entries(src)) {
-    vars.push(`--${key}:${val}`);
-  }
-  // RGB decompositions always from dark palette
-  if (mode === 'light') {
-    vars.push(`--gold-rgb:${palette.dark['gold-rgb']}`);
-    vars.push(`--verdigris-rgb:${palette.dark['verdigris-rgb']}`);
-    vars.push(`--ink950-rgb:${palette.dark['ink950-rgb']}`);
-    vars.push(`--rose-rgb:${palette.dark['rose-rgb']}`);
-  }
-  // Tinta del resaltado de texto anotado: gold sobre oscuro, gold-bright sobre claro.
-  vars.push(
-    `--mark-rgb:${hexToRgb(mode === 'dark' ? palette.dark.gold : palette.dark['gold-bright'])}`,
-  );
-  return vars.join(';');
-}
 
 /* ==========================================================================
    Helper: URL del reader.html resuelta contra la URL del documento host
@@ -117,8 +101,12 @@ export function ReaderView({
   paletteId,
   theme,
   onClose,
+  onOpened,
   onSaveRank,
 }: ReaderViewProps): JSX.Element {
+  const { t, locale } = useT();
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
   const [fileStatus, setFileStatus] = useState<FileStatus>('checking');
   const [isRelocating, setIsRelocating] = useState(false);
   const [webviewLoaded, setWebviewLoaded] = useState(false);
@@ -190,14 +178,21 @@ export function ReaderView({
   useEffect(() => {
     handleFinishLoadRef.current = async (): Promise<void> => {
       try {
-        const [preferences, fileData, existingNotes, existingHighlights, savedProgress] =
-          await Promise.all([
-            loadPreferences(),
-            bridge.readFile(sourceUri),
-            listNotesManaged(repository, bookId).catch(() => []),
-            listHighlightsManaged(repository, bookId).catch(() => []),
-            loadProgress(),
-          ]);
+        const [
+          preferences,
+          fileData,
+          existingNotes,
+          existingHighlights,
+          existingBookmarks,
+          savedProgress,
+        ] = await Promise.all([
+          loadPreferences(),
+          bridge.readFile(sourceUri),
+          listNotesManaged(repository, bookId).catch(() => []),
+          listHighlightsManaged(repository, bookId).catch(() => []),
+          listBookmarksManaged(repository, bookId).catch(() => []),
+          loadProgress(),
+        ]);
 
         if (!fileData || fileData.byteLength === 0) {
           console.error('[reader] archivo leído está vacío o es inválido');
@@ -216,6 +211,7 @@ export function ReaderView({
           createdAt: n.createdAt,
           locator: JSON.stringify(n.locator),
           ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
+          ...(n.scope === 'book' ? { scope: 'book' as const } : {}),
         }));
 
         const highlightsData = existingHighlights.map((h) => ({
@@ -225,7 +221,15 @@ export function ReaderView({
           ...(h.selectedText !== undefined ? { selectedText: h.selectedText } : {}),
         }));
 
+        const bookmarksData = existingBookmarks.map((b) => ({
+          id: b.id,
+          locator: JSON.stringify(b.locator),
+          ...(b.label !== undefined ? { label: b.label } : {}),
+          createdAt: b.createdAt,
+        }));
+
         const initData = {
+          locale,
           preferences,
           fileDataB64: b64,
           metadata: {
@@ -238,13 +242,19 @@ export function ReaderView({
           },
           notes: notesData,
           highlights: highlightsData,
+          bookmarks: bookmarksData,
         };
         const initCode = `window.__initFromHost(${JSON.stringify(initData)})`;
 
         const wv = webviewRef.current as unknown as {
           executeJavaScript: (code: string) => Promise<unknown>;
         } | null;
-        await wv?.executeJavaScript(initCode);
+        const opened = await wv?.executeJavaScript(initCode);
+        if (opened === false) {
+          setLoadError(t('reader.error.unreadable'));
+          return;
+        }
+        onOpenedRef.current?.();
 
         // Inject palette CSS variables into the webview
         const paletteCss = buildPaletteCss(paletteId, theme);
@@ -266,7 +276,7 @@ export function ReaderView({
           typeof resumeLocator.page === 'number'
         ) {
           await wv?.executeJavaScript(
-            `window.__goToPage && window.__goToPage(${resumeLocator.page})`,
+            `window.__goToPage && window.__goToPage(${resumeLocator.page}, ${JSON.stringify(getResumePageScroll(resumeLocator) ?? null)})`,
           );
         }
 
@@ -275,7 +285,7 @@ export function ReaderView({
         (webviewRef.current as HTMLElement | null)?.focus();
       } catch (err) {
         console.error('[reader] error inyectando datos en webview:', err);
-        setLoadError('No se pudo cargar el contenido del libro.');
+        setLoadError(t('reader.loadContentFailed'));
       }
     };
   }, [
@@ -291,6 +301,8 @@ export function ReaderView({
     format,
     repository,
     initialLocator,
+    locale,
+    t,
   ]);
 
   /* ----- Cleanup del listener en unmount ----- */
@@ -315,6 +327,7 @@ export function ReaderView({
         createdAt: n.createdAt,
         locator: JSON.stringify(n.locator),
         ...(n.selectedText !== undefined ? { selectedText: n.selectedText } : {}),
+        ...(n.scope === 'book' ? { scope: 'book' as const } : {}),
       }));
       await wv.executeJavaScript(
         `window.__updateNotes && window.__updateNotes(${JSON.stringify(notesData)})`,
@@ -340,11 +353,29 @@ export function ReaderView({
     [repository, bookId],
   );
 
+  /* ----- Helper: empujar marcadores actualizados al webview ----- */
+  const pushBookmarksToWebview = useCallback(
+    async (wv: { executeJavaScript: (code: string) => Promise<unknown> }): Promise<void> => {
+      const bookmarks = await listBookmarksManaged(repository, bookId).catch(() => []);
+      const bookmarksData = bookmarks.map((b) => ({
+        id: b.id,
+        locator: JSON.stringify(b.locator),
+        ...(b.label !== undefined ? { label: b.label } : {}),
+        createdAt: b.createdAt,
+      }));
+      await wv.executeJavaScript(
+        `window.__updateBookmarks && window.__updateBookmarks(${JSON.stringify(bookmarksData)})`,
+      );
+    },
+    [repository, bookId],
+  );
+
   type NoteQueueItem = {
     readonly key: string;
     readonly body: string;
     readonly locator: string;
     readonly selectedText?: string;
+    readonly scope?: 'book';
   };
   type NoteUpdateItem = { readonly key: string; readonly noteId: string; readonly body: string };
   type HighlightQueueItem = {
@@ -352,6 +383,11 @@ export function ReaderView({
     readonly color: string;
     readonly locator: string;
     readonly selectedText?: string;
+  };
+  type BookmarkQueueItem = {
+    readonly key: string;
+    readonly locator: string;
+    readonly label?: string;
   };
 
   /* ----- Drenar cola de notas + borrados pendientes del webview ----- */
@@ -382,13 +418,17 @@ export function ReaderView({
         if (queue && queue.length > 0) {
           for (const item of queue) {
             try {
-              const locator = JSON.parse(item.locator);
-              await createNoteManaged(repository, bookId, locator, item.body, {
-                ...(item.selectedText !== undefined ? { selectedText: item.selectedText } : {}),
-              });
+              const locator = JSON.parse(item.locator) as ReaderLocator;
+              if (item.scope === 'book') {
+                await createBookNoteManaged(repository, bookId, locator.format, item.body);
+              } else {
+                await createNoteManaged(repository, bookId, locator, item.body, {
+                  ...(item.selectedText !== undefined ? { selectedText: item.selectedText } : {}),
+                });
+              }
               await wv.executeJavaScript('window.__noteSaved && window.__noteSaved()');
             } catch (err) {
-              const message = err instanceof Error ? err.message : 'No se pudo guardar la nota';
+              const message = err instanceof Error ? err.message : t('reader.noteSaveFailed');
               console.error('[reader] error guardando nota:', err);
               await wv.executeJavaScript(
                 `window.__noteError && window.__noteError(${JSON.stringify(message)})`,
@@ -410,7 +450,7 @@ export function ReaderView({
               await updateNoteManaged(repository, item.noteId, bookId, item.body);
               await wv.executeJavaScript('window.__noteSaved && window.__noteSaved()');
             } catch (err) {
-              const message = err instanceof Error ? err.message : 'No se pudo actualizar la nota';
+              const message = err instanceof Error ? err.message : t('reader.noteUpdateFailed');
               console.error('[reader] error actualizando nota:', err);
               await wv.executeJavaScript(
                 `window.__noteError && window.__noteError(${JSON.stringify(message)})`,
@@ -451,8 +491,7 @@ export function ReaderView({
               });
               await wv.executeJavaScript('window.__highlightSaved && window.__highlightSaved()');
             } catch (err) {
-              const message =
-                err instanceof Error ? err.message : 'No se pudo guardar el resaltado';
+              const message = err instanceof Error ? err.message : t('reader.highlightSaveFailed');
               console.error('[reader] error guardando resaltado:', err);
               await wv.executeJavaScript(
                 `window.__highlightError && window.__highlightError(${JSON.stringify(message)})`,
@@ -464,6 +503,47 @@ export function ReaderView({
           }
           await pushHighlightsToWebview(wv);
         }
+
+        // Borrados de marcadores
+        const pendingBookmarkDeletes = (await wv.executeJavaScript(
+          'window.__pendingBookmarkDeletes',
+        )) as string[] | null | undefined;
+        if (pendingBookmarkDeletes && pendingBookmarkDeletes.length > 0) {
+          for (const bookmarkId of pendingBookmarkDeletes) {
+            try {
+              await removeBookmarkManaged(repository, bookmarkId, bookId);
+            } catch (err) {
+              console.error('[reader] error eliminando marcador:', err);
+            }
+          }
+          await wv.executeJavaScript('window.__pendingBookmarkDeletes = []');
+          await pushBookmarksToWebview(wv);
+        }
+
+        // Marcadores en cola
+        const bookmarkQueue = (await wv.executeJavaScript('window.__pendingBookmarks')) as
+          BookmarkQueueItem[] | null | undefined;
+        if (bookmarkQueue && bookmarkQueue.length > 0) {
+          for (const item of bookmarkQueue) {
+            try {
+              const locator = JSON.parse(item.locator);
+              await createBookmarkManaged(repository, bookId, locator, {
+                ...(item.label !== undefined ? { label: item.label } : {}),
+              });
+              await wv.executeJavaScript('window.__bookmarkSaved && window.__bookmarkSaved()');
+            } catch (err) {
+              const message = err instanceof Error ? err.message : t('reader.bookmarkSaveFailed');
+              console.error('[reader] error guardando marcador:', err);
+              await wv.executeJavaScript(
+                `window.__bookmarkError && window.__bookmarkError(${JSON.stringify(message)})`,
+              );
+            }
+            await wv.executeJavaScript(
+              `window.__pendingBookmarks = (window.__pendingBookmarks ?? []).filter((b) => b.key !== ${JSON.stringify(item.key)})`,
+            );
+          }
+          await pushBookmarksToWebview(wv);
+        }
       } catch {
         // Ignorar errores transitorios del poll
       }
@@ -474,7 +554,7 @@ export function ReaderView({
       drainPromiseRef.current = null;
     });
     return run;
-  }, [repository, bookId, pushNotesToWebview, pushHighlightsToWebview]);
+  }, [repository, bookId, pushNotesToWebview, pushHighlightsToWebview, pushBookmarksToWebview, t]);
 
   /* ----- Polling: drenar cola de notas pendientes del webview ----- */
   useEffect(() => {
@@ -587,22 +667,14 @@ export function ReaderView({
     const RANK_SENTINEL = '__clio_rank__';
     const PREFERENCES_SENTINEL = '__clio_prefs__';
 
-    const isBackNavigation = (url: unknown): boolean => {
-      if (typeof url !== 'string' || url.length === 0) return false;
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        return false;
-      }
-      if (
-        parsed.protocol !== 'http:' &&
-        parsed.protocol !== 'https:' &&
-        parsed.protocol !== 'file:'
-      ) {
-        return false;
-      }
-      return parsed.pathname === '/' || parsed.pathname === '';
+    const isBackNavigation = (url: unknown): boolean =>
+      isHostRootNavigation(url, window.location.href);
+
+    const openExternalLink = (url: string): void => {
+      if (!isAllowedExternalUrl(url)) return;
+      bridge.openExternal(url).catch((err) => {
+        console.error('[reader] no se pudo abrir el enlace externo:', err);
+      });
     };
 
     const closeOnce = (): void => {
@@ -623,6 +695,10 @@ export function ReaderView({
     const handleConsoleMessage = (event: unknown): void => {
       const message = (event as { message?: string } | null)?.message ?? '';
       if (message === CLOSE_SENTINEL) handleCloseFromSentinel();
+      if (message.startsWith(OPEN_URL_SENTINEL)) {
+        openExternalLink(message.slice(OPEN_URL_SENTINEL.length));
+        return;
+      }
       if (message.startsWith(RANK_SENTINEL)) {
         try {
           const payload = JSON.parse(message.slice(RANK_SENTINEL.length)) as { rank: number };
@@ -662,7 +738,7 @@ export function ReaderView({
       if (fail.errorCode === -3) return;
       if (fail.isMainFrame === false) return;
       console.error('[reader] did-fail-load:', fail.errorCode, fail.errorDescription);
-      setLoadError(fail.errorDescription || 'No se pudo cargar el lector.');
+      setLoadError(fail.errorDescription || t('reader.loadFailed'));
     };
 
     webview.addEventListener('console-message', handleConsoleMessage);
@@ -684,6 +760,7 @@ export function ReaderView({
     fileStatus,
     repository,
     loadKey,
+    t,
   ]);
 
   /* ----- Guardar progreso al cerrar la ventana ----- */
@@ -744,6 +821,7 @@ export function ReaderView({
         <FileNotFoundState
           fileUri={sourceUri}
           onRelocate={handleRelocate}
+          onClose={onClose}
           isRelocating={isRelocating}
         />
       )}
@@ -769,10 +847,10 @@ export function ReaderView({
                 style={styles.loadingOverlay}
                 role="status"
                 aria-busy="true"
-                aria-label="Abriendo libro"
+                aria-label={t('reader.openingAria')}
               >
                 <div style={styles.spinner} aria-hidden="true" />
-                <p style={styles.loadingText}>Abriendo libro…</p>
+                <p style={styles.loadingText}>{t('reader.opening')}</p>
               </div>
             )
           )}
@@ -800,10 +878,11 @@ function toFeedbackDocumentFormat(format: string): FeedbackDocumentFormat | unde
    ========================================================================== */
 
 function LoadingState(): JSX.Element {
+  const { t } = useT();
   return (
     <div style={styles.loadingOverlay}>
       <div style={styles.spinner} aria-hidden="true" />
-      <p style={styles.loadingText}>Verificando archivo…</p>
+      <p style={styles.loadingText}>{t('reader.checking')}</p>
     </div>
   );
 }
@@ -811,14 +890,28 @@ function LoadingState(): JSX.Element {
 interface FileNotFoundStateProps {
   readonly fileUri: string;
   readonly onRelocate: () => void;
+  readonly onClose: () => void;
   readonly isRelocating: boolean;
+}
+
+function useEscapeKey(onEscape: () => void): void {
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') onEscape();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onEscape]);
 }
 
 function FileNotFoundState({
   fileUri,
   onRelocate,
+  onClose,
   isRelocating,
 }: FileNotFoundStateProps): JSX.Element {
+  const { t } = useT();
+  useEscapeKey(onClose);
   return (
     <div style={styles.stateContainer}>
       <svg
@@ -833,18 +926,23 @@ function FileNotFoundState({
         <circle cx="12" cy="12" r="9" />
         <path d="M12 8v4M12 16h.01" />
       </svg>
-      <p style={styles.errorTitle}>Archivo no encontrado</p>
-      <p style={styles.errorDetail}>El archivo no se encuentra en la ubicación original:</p>
+      <p style={styles.errorTitle}>{t('reader.fileNotFound')}</p>
+      <p style={styles.errorDetail}>{t('reader.fileNotFoundDetail')}</p>
       <p style={styles.errorPath}>{fileUri}</p>
-      <p style={styles.errorHint}>Es posible que el archivo haya sido movido o eliminado.</p>
-      <button
-        style={styles.relocateButton}
-        onClick={onRelocate}
-        disabled={isRelocating}
-        aria-label="Localizar archivo en otra ubicación"
-      >
-        {isRelocating ? 'Buscando…' : 'Localizar archivo'}
-      </button>
+      <p style={styles.errorHint}>{t('reader.fileNotFoundHint')}</p>
+      <div style={styles.errorActions}>
+        <button
+          style={styles.relocateButton}
+          onClick={onRelocate}
+          disabled={isRelocating}
+          aria-label={t('reader.relocateAria')}
+        >
+          {isRelocating ? t('reader.relocating') : t('reader.relocate')}
+        </button>
+        <button style={styles.secondaryButton} onClick={onClose}>
+          {t('reader.backToLibrary')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -857,6 +955,7 @@ interface LoadErrorStateProps {
 }
 
 function LoadErrorState({ message, onRetry, onClose, onReport }: LoadErrorStateProps): JSX.Element {
+  const { t } = useT();
   return (
     <div style={styles.stateContainer} role="alert">
       <svg
@@ -871,17 +970,17 @@ function LoadErrorState({ message, onRetry, onClose, onReport }: LoadErrorStateP
         <circle cx="12" cy="12" r="9" />
         <path d="M12 8v4M12 16h.01" />
       </svg>
-      <p style={styles.errorTitle}>No se pudo abrir el libro</p>
+      <p style={styles.errorTitle}>{t('reader.errorTitle')}</p>
       <p style={styles.errorDetail}>{message}</p>
       <div style={styles.errorActions}>
         <button style={styles.relocateButton} onClick={onRetry}>
-          Reintentar
+          {t('reader.retry')}
         </button>
         <button style={styles.secondaryButton} onClick={onClose}>
-          Volver a la biblioteca
+          {t('reader.backToLibrary')}
         </button>
         <button style={styles.secondaryButton} onClick={onReport}>
-          Reportar problema
+          {t('reader.reportProblem')}
         </button>
       </div>
     </div>

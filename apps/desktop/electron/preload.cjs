@@ -61,6 +61,10 @@ const electronAPI = {
     ipcRenderer.removeAllListeners(channel);
   },
 
+  openExternal: (url) => {
+    return ipcRenderer.invoke('open-external', url);
+  },
+
   getAppInfo: () => {
     return ipcRenderer.invoke('get-app-info');
   },

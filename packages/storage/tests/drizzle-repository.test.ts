@@ -91,6 +91,37 @@ describe('DrizzleRepository', () => {
 
       expect(books).toHaveLength(0);
     });
+
+    it('should not return a soft-deleted book from getBook', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+      await repository.removeBook('book-1');
+
+      expect(await repository.getBook('book-1')).toBeUndefined();
+    });
+
+    it('should restore a soft-deleted book when it is upserted again', async () => {
+      const book = {
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      };
+      await repository.upsertBook(book);
+      await repository.removeBook('book-1');
+      await repository.upsertBook({ ...book, title: 'Back again' });
+
+      expect((await repository.getBook('book-1'))?.title).toBe('Back again');
+      expect(await repository.listBooks()).toHaveLength(1);
+    });
   });
 
   describe('Reading Progress', () => {
@@ -297,9 +328,102 @@ describe('DrizzleRepository', () => {
 
       expect(bookmarks).toHaveLength(0);
     });
+
+    it('should return bookmark timestamps in milliseconds', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+
+      await repository.saveBookmark({
+        id: 'bookmark-1',
+        bookId: 'book-1',
+        locator: { format: 'epub' as const, href: 'chapter1', cfi: 'epubcfi(...)' },
+        createdAt: Date.now(),
+      });
+
+      const [bookmark] = await repository.listBookmarks('book-1');
+      expect(Math.abs(bookmark!.createdAt - Date.now())).toBeLessThan(2000);
+      expect(Math.abs(bookmark!.updatedAt! - Date.now())).toBeLessThan(2000);
+    });
+
+    it('should normalize legacy bookmark rows stored in seconds', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+
+      dbResult!.rawDb.run(
+        `INSERT INTO bookmarks (id, book_id, locator_format, locator_data, created_at, updated_at)
+         VALUES ('legacy-1', 'book-1', 'epub', '{"format":"epub","href":"c1"}', 1700000000, 1700000000)`,
+      );
+
+      const [bookmark] = await repository.listBookmarks('book-1');
+      expect(bookmark!.createdAt).toBe(1_700_000_000_000);
+      expect(bookmark!.updatedAt).toBe(1_700_000_000_000);
+    });
+
+    it('should return note timestamps in milliseconds', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+
+      await repository.saveNote({
+        id: 'note-1',
+        bookId: 'book-1',
+        locator: { format: 'epub' as const, href: 'chapter1' },
+        body: 'una nota',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+
+      const [note] = await repository.listNotes('book-1');
+      expect(Math.abs(note!.createdAt - Date.now())).toBeLessThan(2000);
+      expect(Math.abs(note!.updatedAt - Date.now())).toBeLessThan(2000);
+    });
   });
 
   describe('Notes', () => {
+    it('should persist the scope of a general book note', async () => {
+      await repository.upsertBook({
+        id: 'book-1',
+        title: 'Test Book',
+        format: 'epub' as const,
+        uri: '/path/to/book.epub',
+        addedAt: Date.now(),
+        status: 'available' as const,
+      });
+      const base = {
+        bookId: 'book-1',
+        locator: { format: 'epub' as const, href: '', progression: 0 },
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      await repository.saveNote({ ...base, id: 'general', body: 'Del libro', scope: 'book' });
+      await repository.saveNote({ ...base, id: 'positional', body: 'De página' });
+      await repository.saveNote({ ...base, id: 'general', body: 'Editada', scope: 'book' });
+
+      const notes = await repository.listNotes('book-1');
+      expect(notes.find((n) => n.id === 'general')).toMatchObject({
+        scope: 'book',
+        body: 'Editada',
+      });
+      expect(notes.find((n) => n.id === 'positional')?.scope).toBeUndefined();
+    });
+
     it('should save and retrieve notes', async () => {
       const book = {
         id: 'book-1',
@@ -459,6 +583,20 @@ describe('DrizzleRepository', () => {
       const settings = await repository.getUserSettings();
       expect(settings.paletteId).toBe('clio-5');
       expect(settings.mode).toBe('light');
+      expect(settings.locale).toBeUndefined();
+    });
+
+    it('should persist locale when provided', async () => {
+      await repository.saveUserSettings({ paletteId: 'clio-3', mode: 'dark', locale: 'en' });
+      const settings = await repository.getUserSettings();
+      expect(settings.locale).toBe('en');
+    });
+
+    it('should clear locale when saved without it', async () => {
+      await repository.saveUserSettings({ paletteId: 'clio-3', mode: 'dark', locale: 'en' });
+      await repository.saveUserSettings({ paletteId: 'clio-3', mode: 'dark' });
+      const settings = await repository.getUserSettings();
+      expect(settings.locale).toBeUndefined();
     });
   });
 

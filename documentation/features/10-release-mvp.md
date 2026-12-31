@@ -85,11 +85,8 @@ Output files will be in `apps/desktop/release/`.
 
 ### Creating a Release
 
-1. Update version in `package.json`
-2. Tag it (`git tag v0.1.0 && git push --tags`)
-3. Los workflows `windows-build.yml` y `linux-build.yml` compilan y suben los artefactos (`clio-reader-windows`, `clio-reader-linux`)
-4. Descargar los artefactos de la ejecución de Actions o publicarlos en GitHub Releases
-5. Probar instalación/actualización en una máquina limpia
+1. Merge a `main`: `release.yml` calcula la versión (`scripts/next-version.mjs`), genera notas, compila Linux y Windows y publica el GitHub Release con `SHA256SUMS.txt` (ver [`17-continuous-release.md`](./17-continuous-release.md))
+2. Probar instalación/actualización en una máquina limpia con los artefactos del release
 
 ## File Structure
 
@@ -107,13 +104,14 @@ apps/desktop/
 
 ## CI
 
-| Workflow            | Trigger                | Qué hace                                                        |
-| ------------------- | ---------------------- | --------------------------------------------------------------- |
-| `build-checks.yml`  | PR (`apps/desktop/**`) | Compila Linux y Windows sin subir artefactos                    |
-| `windows-build.yml` | tags `v*` + manual     | `build:win` → artefacto `clio-reader-windows` (.exe)            |
-| `linux-build.yml`   | tags `v*` + manual     | `build:linux` → artefacto `clio-reader-linux` (AppImage + .deb) |
+| Workflow           | Trigger                              | Qué ejecuta                                                                       |
+| ------------------ | ------------------------------------ | --------------------------------------------------------------------------------- |
+| `ci.yml`           | push a `main` + PR + `workflow_call` | format, lint, type-check y tests (gate obligatorio)                               |
+| `build-checks.yml` | PR (paths de `apps/desktop/**`)      | `build:linux` + `build:win` (sin artefactos)                                      |
+| `release.yml`      | push a `main` + manual               | `ci.yml` → versión + notas → builds Linux/Windows → GitHub Release con SHA256SUMS |
+| `pages.yml`        | push a `main` (`site/**`) + manual   | Página de descargas en GitHub Pages                                               |
 
-Los gate de calidad (format/check/lint/test) los cubre `quality.yml` en cada PR.
+Los gate de calidad (format/check/lint/test) los cubre `ci.yml` en cada PR.
 
 ## Notes
 

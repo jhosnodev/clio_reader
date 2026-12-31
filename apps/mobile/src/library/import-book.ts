@@ -14,6 +14,29 @@ interface ExtractedMetadata {
   language?: string | undefined;
 }
 
+/** El archivo no se pudo abrir como libro de su formato; no entra en la biblioteca. */
+export class UnreadableBookError extends Error {
+  override readonly name = 'UnreadableBookError';
+  constructor(
+    readonly fileName: string,
+    override readonly cause?: unknown,
+  ) {
+    super(`No se pudo leer ${fileName}`);
+  }
+}
+
+export interface ImportFilesProgress {
+  readonly total: number;
+  readonly done: number;
+  readonly current: string;
+}
+
+export interface ImportFilesResult {
+  readonly imported: number;
+  readonly unreadable: readonly string[];
+  readonly failed: readonly string[];
+}
+
 function fallbackTitle(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '');
 }
@@ -101,8 +124,9 @@ export async function importFileToLibrary(
       if (format === 'epub') metadata = await extractEpub(rawData, metadata);
       else if (format === 'cbz') metadata = await extractCbz(rawData, durableSource, metadata);
       else metadata = await extractMd(rawData, durableSource, metadata);
-    } catch {
-      /* se conserva el título derivado del archivo */
+    } catch (error) {
+      await bridge.deleteFile(durableUri).catch(() => undefined);
+      throw new UnreadableBookError(fileSource.name, error);
     }
   }
 
@@ -115,4 +139,28 @@ export async function importFileToLibrary(
     coverImage: metadata.coverImage,
     language: metadata.language,
   });
+}
+
+/** Importa varios archivos en orden; uno que falla no detiene al resto. */
+export async function importFilesToLibrary(
+  bridge: MobileBridge,
+  repository: LibraryRepository,
+  sources: readonly FileSource[],
+  onProgress: (progress: ImportFilesProgress) => void,
+): Promise<ImportFilesResult> {
+  let imported = 0;
+  const unreadable: string[] = [];
+  const failed: string[] = [];
+  for (const [index, source] of sources.entries()) {
+    onProgress({ total: sources.length, done: index, current: source.name });
+    try {
+      await importFileToLibrary(bridge, repository, source);
+      imported++;
+    } catch (error) {
+      if (error instanceof UnreadableBookError) unreadable.push(source.name);
+      else failed.push(source.name);
+      console.warn('[mobile] error importando', source.name, error);
+    }
+  }
+  return { imported, unreadable, failed };
 }

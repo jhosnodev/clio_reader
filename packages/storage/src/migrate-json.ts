@@ -81,6 +81,7 @@ function parseJsonState(jsonPath: string): PersistenceState | null {
       bookmarks: Array.isArray(candidate.bookmarks) ? candidate.bookmarks : [],
       notes: Array.isArray(candidate.notes) ? candidate.notes : [],
       highlights: Array.isArray(candidate.highlights) ? candidate.highlights : [],
+      feedback: Array.isArray(candidate.feedback) ? candidate.feedback : [],
       userSettings: isRecord(candidate.userSettings)
         ? {
             paletteId:
@@ -92,6 +93,10 @@ function parseJsonState(jsonPath: string): PersistenceState | null {
               (candidate.userSettings as Record<string, unknown>).mode === 'light'
                 ? ((candidate.userSettings as Record<string, unknown>).mode as 'dark' | 'light')
                 : 'dark',
+            ...(typeof (candidate.userSettings as Record<string, unknown>).locale === 'string' &&
+              ((candidate.userSettings as Record<string, unknown>).locale as string).length > 0 && {
+                locale: (candidate.userSettings as Record<string, unknown>).locale as string,
+              }),
           }
         : { paletteId: 'clio-3', mode: 'dark' as const },
     };
@@ -197,7 +202,7 @@ export async function migrateJsonToSqlite(
           locatorFormat: bookmark.locator.format,
           locatorData: JSON.stringify(bookmark.locator),
           label: bookmark.label,
-          createdAt: bookmark.createdAt,
+          createdAt: Math.floor(bookmark.createdAt / 1000),
           updatedAt: now,
         })
         .run();
@@ -212,8 +217,9 @@ export async function migrateJsonToSqlite(
           locatorData: JSON.stringify(note.locator),
           selectedText: note.selectedText,
           body: note.body,
-          createdAt: note.createdAt,
-          updatedAt: note.updatedAt,
+          scope: note.scope === 'book' ? 'book' : null,
+          createdAt: Math.floor(note.createdAt / 1000),
+          updatedAt: Math.floor(note.updatedAt / 1000),
         })
         .run();
     }
@@ -230,8 +236,8 @@ export async function migrateJsonToSqlite(
           color: highlight.color,
           style: highlight.style,
           note: highlight.note,
-          createdAt: highlight.createdAt,
-          updatedAt: highlight.updatedAt,
+          createdAt: Math.floor(highlight.createdAt / 1000),
+          updatedAt: Math.floor(highlight.updatedAt / 1000),
         })
         .run();
     }
@@ -241,6 +247,7 @@ export async function migrateJsonToSqlite(
         id: 1,
         paletteId: state.userSettings.paletteId,
         mode: state.userSettings.mode,
+        locale: state.userSettings.locale ?? null,
         updatedAt: now,
       })
       .run();

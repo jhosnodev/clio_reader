@@ -239,6 +239,10 @@ export function validateNote(note: unknown): ValidationResult {
     if (textError) errors.push(textError);
   }
 
+  if (n['scope'] !== undefined && n['scope'] !== 'book' && n['scope'] !== 'position') {
+    errors.push({ field: 'scope', message: "scope must be 'book' or 'position'" });
+  }
+
   return { valid: errors.length === 0, errors };
 }
 

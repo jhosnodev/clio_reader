@@ -1,4 +1,5 @@
 import type { ReaderPreferences } from '@clio-reader/domain';
+import { OPEN_URL_SENTINEL, isAllowedExternalUrl } from '@clio-reader/reader-core';
 
 export const CLOSE_SENTINEL = '__clio_back__';
 export const RANK_SENTINEL = '__clio_rank__';
@@ -8,6 +9,7 @@ export type HostEvent =
   | { readonly type: 'close' }
   | { readonly type: 'rank'; readonly rank: number }
   | { readonly type: 'preferences'; readonly preferences: ReaderPreferences }
+  | { readonly type: 'openUrl'; readonly url: string }
   | { readonly type: 'locator'; readonly value: string | null };
 
 function safeParse(value: string): unknown {
@@ -31,6 +33,11 @@ function parseSentinel(message: string): HostEvent | null {
       return { type: 'rank', rank: (payload as { rank: number }).rank };
     }
     return null;
+  }
+
+  if (message.startsWith(OPEN_URL_SENTINEL)) {
+    const url = message.slice(OPEN_URL_SENTINEL.length);
+    return isAllowedExternalUrl(url) ? { type: 'openUrl', url } : null;
   }
 
   if (message.startsWith(PREFERENCES_SENTINEL)) {

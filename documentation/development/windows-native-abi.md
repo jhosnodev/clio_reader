@@ -34,7 +34,7 @@ Como `apps/desktop/electron/main.ts` importa `better-sqlite3` en el top-level, e
 ### 1. Descargar el artefacto del CI
 
 ```bash
-gh run list --workflow=windows-build.yml --limit 5
+gh run list --workflow=release.yml --limit 5
 gh run download <RUN_ID> -n clio-reader-windows
 ```
 
@@ -150,17 +150,19 @@ Verificación manual del artefacto: repite los pasos de _Diagnóstico paso a pas
 
 ## Cómo regenerar el instalador
 
-`windows-build.yml` solo corre con un tag `v*` o manualmente. Para lanzarlo desde una rama:
+`release.yml` corre en cada push a `main` (o manualmente) y **publica un GitHub
+Release**: no lo lances desde una rama de trabajo. Para validar el build de una
+rama, abre un PR (`build-checks.yml` compila Windows, sin subir artefactos) o
+compila en local con `pnpm --filter @clio-reader/desktop build:win`.
+
+Para descargar el instalador de un release ya ejecutado:
 
 ```bash
-git push origin <rama>
-
-gh workflow run windows-build.yml --ref <rama>
-gh run watch <RUN_ID> --exit-status --interval 15
+gh run list --workflow=release.yml --limit 5
 gh run download <RUN_ID> -n clio-reader-windows
 ```
 
-La ejecución tarda ~2-3 minutos. Después, valida el ABI del artefacto descargado antes de distribuirlo.
+Después, valida el ABI del artefacto descargado antes de distribuirlo.
 
 ## Referencia rápida
 
@@ -170,7 +172,7 @@ La ejecución tarda ~2-3 minutos. Después, valida el ABI del artefacto descarga
 | `node scripts/ensure-native.mjs`                               | (re)instalar el binario de Electron para el host |
 | `node scripts/verify-win-build.mjs`                            | Verificar un build de Windows existente          |
 | `node scripts/verify-linux-build.mjs`                          | Verificar un build de Linux existente            |
-| `gh workflow run windows-build.yml --ref <rama>`               | Generar instalador en CI                         |
+| `gh run download <RUN_ID> -n clio-reader-windows`              | Descargar instalador de un release en CI         |
 
 ## Véase también
 

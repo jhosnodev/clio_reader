@@ -95,7 +95,8 @@ dispositivos móviles.
 - React Native (base ya construida en la Fase 9).
 - SQLite local / JSON portable.
 - Reutilización del Knowledge Core.
-- Lectura y anotaciones.
+- Lectura y anotaciones (**alcance Etapa 3: notas, resaltados y marcadores**,
+  ver [`features/14-lector-mobile-android.md`](features/14-lector-mobile-android.md)).
 - Importación/exportación.
 - Sincronización futura, solo cuando esté justificada.
 
@@ -138,13 +139,13 @@ secuencia es:
 
 ### Etapa 1 — Desktop
 
-| Fuente                      | Contenido                                                  |
-| --------------------------- | ---------------------------------------------------------- |
-| `05-plan-implementacion.md` | Fases 0–8 ✅ (en beta), Fase 10 (UX), Fase 11 (Release)    |
-| `04-features-futuros.md`    | F-001 (export JSON), F-006 (UI preferencias), F-008 ✅     |
-| `features/16`               | Feedback Core (Fase 1 desktop ✅)                          |
-| `features/17`               | Continuous Release                                         |
-| **Criterio de salida**      | Instalar → importar → leer → anotar → exportar → recuperar |
+| Fuente                      | Contenido                                                                  |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `05-plan-implementacion.md` | Fases 0–8 ✅ (en beta), Fase 10 (UX), Fase 11 (Release)                    |
+| `04-features-futuros.md`    | F-001 (export JSON), F-006 (UI preferencias), F-008 ✅                     |
+| `features/16`               | Feedback Core (Fase 1 desktop ✅ · Fase 2 código ✅, despliegue pendiente) |
+| `features/17`               | Continuous Release                                                         |
+| **Criterio de salida**      | Instalar → importar → leer → anotar → exportar → recuperar                 |
 
 ### Etapa 2 — Obsidian
 
@@ -159,8 +160,8 @@ secuencia es:
 
 | Fuente                       | Contenido                                                       |
 | ---------------------------- | --------------------------------------------------------------- |
-| `05-plan-implementacion.md`  | Fase 9 (base construida, ⏸️ diferida)                           |
-| `features/14`, `features/15` | Specs y guía de testing Android                                 |
+| `05-plan-implementacion.md`  | Fase 9 (base construida, 🔨 en curso)                           |
+| `features/14`, `features/15` | Specs (reporte + plan Etapa 3) y guía de testing Android        |
 | `04-features-futuros.md`     | F-004 (otras plataformas: iOS tras Android)                     |
 | **Criterio de salida**       | Continuidad de lectura y anotaciones sin sacrificar local-first |
 

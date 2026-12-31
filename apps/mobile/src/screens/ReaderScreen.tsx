@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+  BackHandler,
+  Linking,
+} from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { WebViewMessageEvent } from 'react-native-webview';
 import readerHtmlAsset from '../../assets/reader.html';
@@ -10,21 +18,49 @@ import {
   type LibraryRepository,
 } from '@clio-reader/library';
 import {
+  listBookmarksManaged,
+  listHighlightsManaged,
+  listNotesManaged,
+} from '@clio-reader/annotations';
+import {
   createDefaultPreferences,
   normalizeRank,
+  type FeedbackDocumentFormat,
+  type PaletteMode,
   type Rank,
   type ReaderLocator,
   type ReaderPreferences,
 } from '@clio-reader/domain';
+import { buildPaletteCss } from '@clio-reader/themes';
 import {
   getResumePositionOrder,
+  getResumePageScroll,
   getResumeScrollRatio,
   locatorToPercent,
   parseLocator,
 } from '@clio-reader/reader-core';
 import type { MobileBridge } from '../bridges/mobile-bridge';
-import { interpretMessage } from '../reader/host-messages';
+import { getLocale, type MessageKey } from '@clio-reader/i18n';
+import { useT } from '../i18n';
+import { interpretMessage, CLOSE_SENTINEL } from '../reader/host-messages';
 import { resolveReaderHtmlUri } from '../reader/reader-asset';
+import {
+  buildDrainCleanupScript,
+  buildDrainPostScript,
+  buildUpdatesPushScript,
+  isDrainPayload,
+  processDrainPayload,
+  toBookmarksView,
+  toHighlightsView,
+  toNotesView,
+} from '../reader/drain';
+import { FeedbackPanel } from '../components/FeedbackPanel';
+
+function toFeedbackDocumentFormat(format: string): FeedbackDocumentFormat | undefined {
+  if (format === 'md') return 'markdown';
+  if (format === 'epub' || format === 'pdf' || format === 'cbz') return format;
+  return undefined;
+}
 
 interface ReaderScreenProps {
   bookId: string;
@@ -37,10 +73,13 @@ interface ReaderScreenProps {
   initialLocator?: string | undefined;
   bridge: MobileBridge;
   repository: LibraryRepository;
+  paletteId: string;
+  paletteMode: PaletteMode;
   onClose: () => void;
 }
 
 interface HostInitData {
+  locale?: string | undefined;
   preferences: ReaderPreferences;
   fileDataB64: string;
   metadata: {
@@ -53,10 +92,12 @@ interface HostInitData {
   };
   notes: readonly unknown[];
   highlights: readonly unknown[];
+  bookmarks: readonly unknown[];
 }
 
 const PROGRESS_POLL_MS = 2000;
 const PROGRESS_DEBOUNCE_MS = 800;
+const DRAIN_POLL_MS = 1000;
 
 function buildHostParamsScript(fileUri: string, format: string): string {
   return `
@@ -88,16 +129,23 @@ export function ReaderScreen({
   initialLocator,
   bridge,
   repository,
+  paletteId,
+  paletteMode,
   onClose,
 }: ReaderScreenProps): JSX.Element {
+  const { t } = useT();
   const webViewRef = useRef<WebView>(null);
   const [readerUri, setReaderUri] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<MessageKey | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const initializedRef = useRef(false);
   const closingRef = useRef(false);
   const lastLocatorRef = useRef<ReaderLocator | null>(null);
   const lastPercentRef = useRef<number>(0);
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drainChainRef = useRef<Promise<void>>(Promise.resolve());
+  const drainDoneResolverRef = useRef<(() => void) | null>(null);
+  const webviewReadyRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,8 +154,9 @@ export function ReaderScreen({
         if (cancelled) return;
         setReaderUri(localUri);
       })
-      .catch(() => {
-        if (!cancelled) setLoadError('No se pudo preparar el lector.');
+      .catch((err) => {
+        console.warn('[mobile] resolveReaderHtmlUri error:', err);
+        if (!cancelled) setLoadError('reader.loadFailed');
       });
     return () => {
       cancelled = true;
@@ -121,7 +170,7 @@ export function ReaderScreen({
       await updateProgress(repository, {
         bookId,
         locator,
-        percent: Math.round(locatorToPercent(locator) * 100),
+        percent: locatorToPercent(locator),
       });
     } catch {
       /* progreso best-effort */
@@ -165,6 +214,16 @@ export function ReaderScreen({
     [repository],
   );
 
+  const drainAnnotations = useCallback(async (): Promise<void> => {
+    if (!webviewReadyRef.current) return;
+    try {
+      webViewRef.current?.injectJavaScript(buildDrainPostScript());
+    } catch {
+      /* poll transitorio */
+    }
+    await drainChainRef.current;
+  }, []);
+
   const handleClose = useCallback((): void => {
     if (closingRef.current) return;
     closingRef.current = true;
@@ -172,8 +231,80 @@ export function ReaderScreen({
       clearTimeout(progressTimerRef.current);
       progressTimerRef.current = null;
     }
-    void saveProgressNow().finally(() => onClose());
+
+    const drainDone = new Promise<void>((resolve) => {
+      drainDoneResolverRef.current = resolve;
+    });
+    const timeout = setTimeout(() => {
+      const resolver = drainDoneResolverRef.current;
+      drainDoneResolverRef.current = null;
+      resolver?.();
+    }, 1500);
+
+    void saveProgressNow()
+      .then(() => {
+        if (!webviewReadyRef.current) return;
+        webViewRef.current?.injectJavaScript(buildDrainPostScript());
+        return drainDone;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(timeout);
+        drainDoneResolverRef.current = null;
+        onClose();
+      });
   }, [onClose, saveProgressNow]);
+
+  const handleDrainMessage = useCallback(
+    (payload: unknown): void => {
+      if (!isDrainPayload(payload)) return;
+      const drainPayload = payload;
+      drainChainRef.current = drainChainRef.current
+        .then(async () => {
+          const result = await processDrainPayload(drainPayload, repository, bookId);
+          webViewRef.current?.injectJavaScript(buildDrainCleanupScript(result));
+
+          const anyWork =
+            result.noteKeysProcessed.length > 0 ||
+            result.noteUpdateKeysProcessed.length > 0 ||
+            result.highlightKeysProcessed.length > 0 ||
+            result.bookmarkKeysProcessed.length > 0 ||
+            result.highlightDeletesProcessed.length > 0 ||
+            result.bookmarkDeletesProcessed.length > 0 ||
+            result.noteDeleteProcessed !== null;
+
+          if (anyWork) {
+            const [notes, highlights, bookmarks] = await Promise.all([
+              listNotesManaged(repository, bookId).catch(() => []),
+              listHighlightsManaged(repository, bookId).catch(() => []),
+              listBookmarksManaged(repository, bookId).catch(() => []),
+            ]);
+            webViewRef.current?.injectJavaScript(
+              buildUpdatesPushScript({
+                notes: toNotesView(notes),
+                highlights: toHighlightsView(highlights),
+                bookmarks: toBookmarksView(bookmarks),
+              }),
+            );
+          }
+
+          const resolver = drainDoneResolverRef.current;
+          if (resolver) {
+            drainDoneResolverRef.current = null;
+            resolver();
+          }
+        })
+        .catch((err) => {
+          console.warn('[mobile] error drenando anotaciones:', err);
+          const resolver = drainDoneResolverRef.current;
+          if (resolver) {
+            drainDoneResolverRef.current = null;
+            resolver();
+          }
+        });
+    },
+    [bookId, repository],
+  );
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent): void => {
@@ -181,6 +312,11 @@ export function ReaderScreen({
       try {
         data = JSON.parse(event.nativeEvent.data) as unknown;
       } catch {
+        return;
+      }
+
+      if (isDrainPayload(data)) {
+        handleDrainMessage(data);
         return;
       }
 
@@ -206,9 +342,14 @@ export function ReaderScreen({
         case 'preferences':
           void savePreferences(message.preferences);
           break;
+        case 'openUrl':
+          Linking.openURL(message.url).catch((err: unknown) => {
+            console.warn('[reader] no se pudo abrir el enlace externo:', err);
+          });
+          break;
       }
     },
-    [handleClose, savePreferences, saveRank, scheduleSaveProgress],
+    [handleClose, handleDrainMessage, savePreferences, saveRank, scheduleSaveProgress],
   );
 
   const handleLoadEnd = useCallback(async (): Promise<void> => {
@@ -216,12 +357,16 @@ export function ReaderScreen({
     initializedRef.current = true;
 
     try {
-      const [globalPrefs, bookPrefs, fileDataB64, savedProgress] = await Promise.all([
-        getGlobalPreferences(repository),
-        getBookPreferences(repository, bookId),
-        bridge.readFileBase64(fileUri),
-        repository.getProgress(bookId),
-      ]);
+      const [globalPrefs, bookPrefs, fileDataB64, savedProgress, notes, highlights, bookmarks] =
+        await Promise.all([
+          getGlobalPreferences(repository),
+          getBookPreferences(repository, bookId),
+          bridge.readFileBase64(fileUri),
+          repository.getProgress(bookId),
+          listNotesManaged(repository, bookId).catch(() => []),
+          listHighlightsManaged(repository, bookId).catch(() => []),
+          listBookmarksManaged(repository, bookId).catch(() => []),
+        ]);
 
       const preferences: ReaderPreferences = {
         ...createDefaultPreferences(),
@@ -229,7 +374,10 @@ export function ReaderScreen({
         ...bookPrefs,
       };
 
+      const locale = getLocale();
+
       const initData: HostInitData = {
+        locale,
         preferences,
         fileDataB64,
         metadata: {
@@ -240,33 +388,44 @@ export function ReaderScreen({
           format,
           rank: rank ?? 0,
         },
-        notes: [],
-        highlights: [],
+        notes: toNotesView(notes),
+        highlights: toHighlightsView(highlights),
+        bookmarks: toBookmarksView(bookmarks),
       };
 
-      webViewRef.current?.injectJavaScript(
-        `window.__initFromHost(${JSON.stringify(initData)}); true;`,
-      );
+      webviewReadyRef.current = true;
 
       const noteLocator = parseLocator(initialLocator);
       const savedLocator = savedProgress?.locator;
       const resumeOrder = getResumePositionOrder(noteLocator ?? undefined, savedLocator);
+      let resumeJs = '';
       if (typeof resumeOrder === 'number') {
         const ratio = getResumeScrollRatio(noteLocator ?? savedLocator) ?? null;
-        webViewRef.current?.injectJavaScript(
-          `window.__goToChapter && window.__goToChapter(${resumeOrder}, ${JSON.stringify(ratio)}, ${JSON.stringify(initialLocator ?? null)}); true;`,
-        );
+        resumeJs = `if (window.__goToChapter) { window.__goToChapter(${resumeOrder}, ${JSON.stringify(ratio)}, ${JSON.stringify(initialLocator ?? null)}); }`;
       } else if (
         savedLocator &&
         (savedLocator.format === 'pdf' || savedLocator.format === 'cbz') &&
         typeof savedLocator.page === 'number'
       ) {
-        webViewRef.current?.injectJavaScript(
-          `window.__goToPage && window.__goToPage(${savedLocator.page}); true;`,
-        );
+        resumeJs = `if (window.__goToPage) { window.__goToPage(${savedLocator.page}, ${JSON.stringify(getResumePageScroll(savedLocator) ?? null)}); }`;
       }
+
+      const paletteCss = buildPaletteCss(paletteId, paletteMode);
+
+      webViewRef.current?.injectJavaScript(
+        `(function () {
+          if (window.__applyPalette) window.__applyPalette(${JSON.stringify(paletteCss)});
+          var p = window.__initFromHost(${JSON.stringify(initData)});
+          var chain = Promise.resolve(p);
+          if (${resumeJs ? 'true' : 'false'}) {
+            chain = chain.then(function () { ${resumeJs} });
+          }
+          chain.catch(function () {});
+          return true;
+        })(); true;`,
+      );
     } catch {
-      setLoadError('No se pudo cargar el contenido del libro.');
+      setLoadError('reader.loadContentFailed');
     }
   }, [
     bookId,
@@ -275,6 +434,8 @@ export function ReaderScreen({
     fileUri,
     format,
     initialLocator,
+    paletteId,
+    paletteMode,
     rank,
     repository,
     title,
@@ -286,6 +447,31 @@ export function ReaderScreen({
     const interval = setInterval(requestLocator, PROGRESS_POLL_MS);
     return () => clearInterval(interval);
   }, [readerUri, requestLocator]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (closingRef.current) return true;
+      const webView = webViewRef.current;
+      if (!webviewReadyRef.current || !webView) {
+        handleClose();
+        return true;
+      }
+      webView.injectJavaScript(
+        `if (window.__clioHandleBack) { window.__clioHandleBack(); } else { console.log(${JSON.stringify(CLOSE_SENTINEL)}); } true;`,
+      );
+      return true;
+    });
+    return () => subscription.remove();
+  }, [handleClose]);
+
+  useEffect(() => {
+    if (!readerUri) return;
+    const interval = setInterval(() => {
+      if (closingRef.current || !webviewReadyRef.current) return;
+      void drainAnnotations();
+    }, DRAIN_POLL_MS);
+    return () => clearInterval(interval);
+  }, [readerUri, drainAnnotations]);
 
   useEffect(() => {
     return () => {
@@ -301,7 +487,7 @@ export function ReaderScreen({
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backButton} onPress={handleClose}>
-          <Text style={styles.backButtonText}>← Biblioteca</Text>
+          <Text style={styles.backButtonText}>← {t('library.tab.library')}</Text>
         </TouchableOpacity>
         <Text style={styles.title} numberOfLines={1}>
           {title}
@@ -311,9 +497,17 @@ export function ReaderScreen({
       <View style={styles.content}>
         {loadError ? (
           <View style={styles.centered}>
-            <Text style={styles.errorText}>{loadError}</Text>
+            <Text style={styles.errorText}>{t(loadError)}</Text>
             <TouchableOpacity style={styles.retryButton} onPress={handleClose}>
-              <Text style={styles.retryButtonText}>Volver</Text>
+              <Text style={styles.retryButtonText}>{t('reader.back')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.reportButton}
+              onPress={() => setFeedbackOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('reader.reportProblem')}
+            >
+              <Text style={styles.reportButtonText}>{t('reader.reportProblem')}</Text>
             </TouchableOpacity>
           </View>
         ) : sourceUri ? (
@@ -332,7 +526,7 @@ export function ReaderScreen({
             renderLoading={() => (
               <View style={styles.centered}>
                 <ActivityIndicator color="#c9a24b" />
-                <Text style={styles.loadingText}>Cargando libro…</Text>
+                <Text style={styles.loadingText}>{t('reader.loading')}</Text>
               </View>
             )}
           />
@@ -342,6 +536,13 @@ export function ReaderScreen({
           </View>
         )}
       </View>
+      <FeedbackPanel
+        visible={feedbackOpen}
+        area="reader"
+        initialCategory="bug"
+        documentFormat={toFeedbackDocumentFormat(format)}
+        onClose={() => setFeedbackOpen(false)}
+      />
     </View>
   );
 }
@@ -413,6 +614,18 @@ const styles = StyleSheet.create({
   },
   retryButtonText: {
     color: '#100f18',
+    fontWeight: '600',
+  },
+  reportButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: '#221f33',
+    borderWidth: 1,
+    borderColor: '#332f47',
+    borderRadius: 10,
+  },
+  reportButtonText: {
+    color: '#efe9dd',
     fontWeight: '600',
   },
 });

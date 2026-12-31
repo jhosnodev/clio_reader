@@ -28,8 +28,10 @@ la arquitectura host ↔ reader.
 
 ## 2. Prerequisitos (instalación desde cero)
 
-Estado detectado en esta PC: **no hay Java, `adb` ni `ANDROID_HOME`**. Sigue los
-pasos en orden; no saltes al emulador sin completar el SDK.
+Guía para instalar desde cero. En la PC de desarrollo actual el entorno ya está
+completo (JDK 17, SDK, `adb`, `ANDROID_HOME`, AVD `Medium_Phone_API_37.0`; ver
+[spec 14 §Entorno](./14-lector-mobile-android.md)). En una máquina nueva, sigue
+los pasos en orden; no saltes al emulador sin completar el SDK.
 
 ### 2.1 Node.js y pnpm
 
@@ -172,9 +174,8 @@ Para verificar la salud del proyecto móvil usa `expo-doctor` vía npx (no está
 cd apps/mobile && npx expo-doctor
 ```
 
-No hay CI de Android en este repo: no existe workflow de APK. Los builds de
-Android son locales (esta guía). Si se necesita un APK reproducible habría que
-añadir un workflow tipo `apk-build.yml`.
+El APK de release también se genera en CI: el job `build-android` de
+`release.yml` lo publica en la GitHub Release junto a desktop (ver §6.1).
 
 ## 3. Preparar el bundle del reader (obligatorio)
 
@@ -223,7 +224,8 @@ Desde Android Studio: botón ▶ en Device Manager.
 Desde terminal:
 
 ```bash
-emulator -avd Pixel7_API35 &
+emulator -avd Pixel7_API35 -no-snapshot -no-snapshot-save &
+# -no-snapshot: el quick-boot snapshot llegó a revertir datos de la app (spec 14)
 # espera a que el home de Android aparezca (1–3 min la primera vez)
 ```
 
@@ -378,26 +380,78 @@ adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 
 ### Firma
 
-El proyecto generado por Expo usa por defecto la **keystore de debug** para el
-release, suficiente para sideload en pruebas. Para publicar en Play Store
-necesitarás una keystore de release propia y configuración en
-`android/app/build.gradle` (fuera del alcance de esta guía).
+El plugin `apps/mobile/plugins/release-signing.cjs` (registrado en `app.json`)
+añade a `android/app/build.gradle`, en cada `expo prebuild`, una firma `release`
+que lee estas variables de entorno:
+
+| Variable                         | Contenido                          |
+| -------------------------------- | ---------------------------------- |
+| `CLIO_ANDROID_KEYSTORE_PATH`     | Ruta al `.keystore` (PKCS12)       |
+| `CLIO_ANDROID_KEYSTORE_PASSWORD` | Contraseña del keystore            |
+| `CLIO_ANDROID_KEY_ALIAS`         | Alias de la clave (`clio-release`) |
+| `CLIO_ANDROID_KEY_PASSWORD`      | Contraseña de la clave             |
+
+Sin `CLIO_ANDROID_KEYSTORE_PATH` el release se firma con la clave de debug, así
+que los builds locales siguen funcionando sin secretos. Para firmar en local
+con la clave real:
+
+```bash
+set -a; . ~/.config/clio-reader-android/signing.env; set +a
+cd apps/mobile/android && ./gradlew assembleRelease
+```
+
+> **El keystore de release no se puede perder.** Android solo instala
+> actualizaciones firmadas con la misma clave: sin ella, cada tester tendría que
+> desinstalar (y perder sus datos). Guarda una copia de
+> `~/.config/clio-reader-android/` fuera del equipo (gestor de contraseñas o
+> almacenamiento cifrado). Nunca se commitea.
+
+### 6.1 CI: APK en la GitHub Release
+
+`release.yml` → job `build-android` (en paralelo a Linux y Windows):
+
+1. Comprueba que existen los 4 secretos de firma (falla con un mensaje claro si no).
+2. Fija la versión de la release en `app.json` (`scripts/set-version.mjs`:
+   `versionCode = MAJOR·10⁶ + MINOR·10³ + PATCH`, siempre creciente).
+3. `pnpm build` + `build:reader` (genera `assets/reader.html`).
+4. `expo prebuild --platform android` (aplica el plugin de firma).
+5. `./gradlew assembleRelease` con el keystore restaurado desde el secreto.
+6. `apksigner verify` y falla si el APK quedó con la clave de debug.
+7. Sube `Clio-Reader-<versión>.apk`; `publish` lo añade a la release y a
+   `SHA256SUMS.txt`.
+
+Secretos del repositorio (Settings → Secrets and variables → Actions → Secrets):
+
+| Secreto                     | Valor                                                            |
+| --------------------------- | ---------------------------------------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`   | `base64 -w0 ~/.config/clio-reader-android/clio-release.keystore` |
+| `ANDROID_KEYSTORE_PASSWORD` | `CLIO_ANDROID_KEYSTORE_PASSWORD` de `signing.env`                |
+| `ANDROID_KEY_ALIAS`         | `clio-release`                                                   |
+| `ANDROID_KEY_PASSWORD`      | `CLIO_ANDROID_KEY_PASSWORD` de `signing.env`                     |
+
+Variable opcional (Variables, no secreta): `FEEDBACK_API_URL`, que el build pasa
+como `EXPO_PUBLIC_FEEDBACK_API_URL` para cuando mobile sincronice feedback.
 
 > Recuerda regenerar `reader.html` (§3) **antes** de cada build de release, o el
 > lector quedará con la versión antigua embebida.
 
 ## 7. Checklist de pruebas
 
-- [ ] La app abre sin crash en emulador API 35.
-- [ ] Importar EPUB / PDF / CBZ / MD (document picker).
-- [ ] Abrir y navegar cada formato; el render es correcto.
-- [ ] Selección de texto / búsqueda (según capacidades del formato).
-- [ ] Progreso guardado tras cerrar y reabrir.
+> El registro detallado de lo validado vive en la
+> [spec 14 §Checklist de pruebas (emulador)](./14-lector-mobile-android.md#checklist-de-pruebas-emulador);
+> esta lista resume su estado. Los riesgos de dispositivo siguen abiertos.
+
+- [x] La app abre sin crash en emulador (AVD `Medium_Phone_API_37.0`).
+- [x] Importar EPUB / PDF / CBZ / MD (document picker).
+- [x] Abrir y navegar cada formato; el render es correcto.
+- [ ] Selección de texto / búsqueda (selección → resaltado ✅; búsqueda sin
+      validar en emulador).
+- [x] Progreso guardado tras cerrar y reabrir.
 - [ ] Preferencias globales (tema, escala) persistidas.
 - [ ] Rank guardado (`__clio_rank__`).
 - [ ] Eliminar libro borra el archivo copiado.
 - [ ] Transición a segundo plano y vuelta recarga estado.
-- [ ] PDF: worker desde `file://` no bloqueado (riesgo 1).
+- [x] PDF: worker desde `file://` no bloqueado (riesgo 1).
 - [ ] PDF grande: memoria aceptable (riesgo 2).
 - [ ] JS inyectado antes de `type="module"` (riesgo 3).
 - [ ] Carga `file://` en Android 10+ (riesgo 4).
@@ -414,7 +468,7 @@ pnpm build
 pnpm --filter @clio-reader/mobile build:reader
 
 # Emulador (Paso 1)
-emulator -avd Pixel7_API35 &
+emulator -avd Pixel7_API35 -no-snapshot -no-snapshot-save &
 adb devices
 pnpm --filter @clio-reader/mobile exec expo run:android
 

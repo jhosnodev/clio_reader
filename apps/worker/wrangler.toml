@@ -1,0 +1,13 @@
+name = "clio-feedback"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "clio-feedback"
+database_id = "4a5ff612-3a53-4209-91ce-bcf037ce1a6a"
+
+[vars]
+FEEDBACK_RATE_LIMIT_PER_INSTALLATION = "10"
+FEEDBACK_RATE_LIMIT_WINDOW_MINUTES = "10"
+FEEDBACK_CORS_ORIGIN = "*"

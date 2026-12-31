@@ -104,6 +104,16 @@ describe('MarkdownReaderDocument', () => {
     expect(html).toContain('<h1 id="uno">Uno</h1>');
   });
 
+  it('getChapterContentAt devuelve la sección pedida sin navegar', async () => {
+    const doc = await openedDoc();
+    const html = await doc.getChapterContentAt(2);
+    expect(html).toContain('<div class="md-content">');
+    expect(html).toContain('final');
+    expect(await doc.getCurrentChapterIndex()).toBe(0);
+    await expect(doc.getChapterContentAt(3)).rejects.toBeInstanceOf(MarkdownNavigationError);
+    await expect(doc.getChapterContentAt(-1)).rejects.toBeInstanceOf(MarkdownNavigationError);
+  });
+
   it('expone el TOC anidado', async () => {
     const doc = await openedDoc();
     const toc = await doc.getToc();

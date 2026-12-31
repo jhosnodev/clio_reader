@@ -11,9 +11,11 @@ import {
   ReadingProgress,
   UserSettings,
   validateReaderPreferences,
+  type Feedback,
+  type FeedbackStatus,
 } from '@clio-reader/domain';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 const DEFAULT_STATE_KEY = 'clio-reader.state';
 
 type StoredPreferences = {
@@ -29,6 +31,7 @@ export interface PersistenceState {
   bookmarks: Bookmark[];
   notes: Note[];
   highlights: Highlight[];
+  feedback: Feedback[];
   userSettings: UserSettings;
 }
 
@@ -62,10 +65,25 @@ export class PersistenceError extends Error {
 }
 
 export class LocalRepository {
+  private writeChain: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly store: KeyValueStore,
     private readonly stateKey = DEFAULT_STATE_KEY,
   ) {}
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.writeChain.then(operation, operation);
+    this.writeChain = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  private async writeState(state: PersistenceState): Promise<void> {
+    await this.store.set(this.stateKey, JSON.stringify(migrateState(state)));
+  }
 
   async getState(): Promise<PersistenceState> {
     const serialized = await this.store.get(this.stateKey);
@@ -84,7 +102,7 @@ export class LocalRepository {
   }
 
   async saveState(state: PersistenceState): Promise<void> {
-    await this.store.set(this.stateKey, JSON.stringify(migrateState(state)));
+    return this.enqueue(() => this.writeState(state));
   }
 
   async listBooks(): Promise<readonly Book[]> {
@@ -96,25 +114,29 @@ export class LocalRepository {
   }
 
   async upsertBook(book: Book): Promise<void> {
-    const state = await this.getState();
-    const index = state.books.findIndex((item) => item.id === book.id);
-    if (index === -1) {
-      state.books.push(book);
-    } else {
-      state.books[index] = book;
-    }
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.books.findIndex((item) => item.id === book.id);
+      if (index === -1) {
+        state.books.push(book);
+      } else {
+        state.books[index] = book;
+      }
+      await this.writeState(state);
+    });
   }
 
   async removeBook(bookId: string): Promise<void> {
-    const state = await this.getState();
-    state.books = state.books.filter((book) => book.id !== bookId);
-    state.progress = state.progress.filter((item) => item.bookId !== bookId);
-    state.bookmarks = state.bookmarks.filter((item) => item.bookId !== bookId);
-    state.notes = state.notes.filter((item) => item.bookId !== bookId);
-    state.highlights = state.highlights.filter((item) => item.bookId !== bookId);
-    delete state.preferences.byBook[bookId];
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.books = state.books.filter((book) => book.id !== bookId);
+      state.progress = state.progress.filter((item) => item.bookId !== bookId);
+      state.bookmarks = state.bookmarks.filter((item) => item.bookId !== bookId);
+      state.notes = state.notes.filter((item) => item.bookId !== bookId);
+      state.highlights = state.highlights.filter((item) => item.bookId !== bookId);
+      delete state.preferences.byBook[bookId];
+      await this.writeState(state);
+    });
   }
 
   async getProgress(bookId: string): Promise<ReadingProgress | undefined> {
@@ -122,14 +144,16 @@ export class LocalRepository {
   }
 
   async saveProgress(progress: ReadingProgress): Promise<void> {
-    const state = await this.getState();
-    const index = state.progress.findIndex((item) => item.bookId === progress.bookId);
-    if (index === -1) {
-      state.progress.push(progress);
-    } else {
-      state.progress[index] = progress;
-    }
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.progress.findIndex((item) => item.bookId === progress.bookId);
+      if (index === -1) {
+        state.progress.push(progress);
+      } else {
+        state.progress[index] = progress;
+      }
+      await this.writeState(state);
+    });
   }
 
   async getGlobalPreferences(): Promise<ReaderPreferences> {
@@ -138,9 +162,11 @@ export class LocalRepository {
 
   async saveGlobalPreferences(preferences: ReaderPreferences): Promise<void> {
     validateReaderPreferences(preferences);
-    const state = await this.getState();
-    state.preferences.global = { ...preferences };
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.preferences.global = { ...preferences };
+      await this.writeState(state);
+    });
   }
 
   async getBookPreferences(bookId: string): Promise<Partial<ReaderPreferences>> {
@@ -151,11 +177,13 @@ export class LocalRepository {
     bookId: string,
     preferences: Partial<ReaderPreferences>,
   ): Promise<void> {
-    const state = await this.getState();
-    const merged = { ...state.preferences.global, ...preferences };
-    validateReaderPreferences(merged);
-    state.preferences.byBook[bookId] = { ...preferences };
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const merged = { ...state.preferences.global, ...preferences };
+      validateReaderPreferences(merged);
+      state.preferences.byBook[bookId] = { ...preferences };
+      await this.writeState(state);
+    });
   }
 
   async listAllBookmarks(): Promise<readonly Bookmark[]> {
@@ -167,20 +195,24 @@ export class LocalRepository {
   }
 
   async saveBookmark(bookmark: Bookmark): Promise<void> {
-    const state = await this.getState();
-    const index = state.bookmarks.findIndex((item) => item.id === bookmark.id);
-    if (index === -1) {
-      state.bookmarks.push(bookmark);
-    } else {
-      state.bookmarks[index] = bookmark;
-    }
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.bookmarks.findIndex((item) => item.id === bookmark.id);
+      if (index === -1) {
+        state.bookmarks.push(bookmark);
+      } else {
+        state.bookmarks[index] = bookmark;
+      }
+      await this.writeState(state);
+    });
   }
 
   async removeBookmark(bookmarkId: string): Promise<void> {
-    const state = await this.getState();
-    state.bookmarks = state.bookmarks.filter((item) => item.id !== bookmarkId);
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.bookmarks = state.bookmarks.filter((item) => item.id !== bookmarkId);
+      await this.writeState(state);
+    });
   }
 
   async listAllProgress(): Promise<readonly ReadingProgress[]> {
@@ -195,20 +227,24 @@ export class LocalRepository {
     if (note.body.trim().length === 0) {
       throw new DomainValidationError('Note body must not be empty');
     }
-    const state = await this.getState();
-    const index = state.notes.findIndex((item) => item.id === note.id);
-    if (index === -1) {
-      state.notes.push(note);
-    } else {
-      state.notes[index] = note;
-    }
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.notes.findIndex((item) => item.id === note.id);
+      if (index === -1) {
+        state.notes.push(note);
+      } else {
+        state.notes[index] = note;
+      }
+      await this.writeState(state);
+    });
   }
 
   async removeNote(noteId: string): Promise<void> {
-    const state = await this.getState();
-    state.notes = state.notes.filter((item) => item.id !== noteId);
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.notes = state.notes.filter((item) => item.id !== noteId);
+      await this.writeState(state);
+    });
   }
 
   async listHighlights(bookId: string): Promise<readonly Highlight[]> {
@@ -216,20 +252,24 @@ export class LocalRepository {
   }
 
   async saveHighlight(highlight: Highlight): Promise<void> {
-    const state = await this.getState();
-    const index = state.highlights.findIndex((item) => item.id === highlight.id);
-    if (index === -1) {
-      state.highlights.push(highlight);
-    } else {
-      state.highlights[index] = highlight;
-    }
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.highlights.findIndex((item) => item.id === highlight.id);
+      if (index === -1) {
+        state.highlights.push(highlight);
+      } else {
+        state.highlights[index] = highlight;
+      }
+      await this.writeState(state);
+    });
   }
 
   async removeHighlight(highlightId: string): Promise<void> {
-    const state = await this.getState();
-    state.highlights = state.highlights.filter((item) => item.id !== highlightId);
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.highlights = state.highlights.filter((item) => item.id !== highlightId);
+      await this.writeState(state);
+    });
   }
 
   async getUserSettings(): Promise<UserSettings> {
@@ -237,9 +277,59 @@ export class LocalRepository {
   }
 
   async saveUserSettings(settings: UserSettings): Promise<void> {
-    const state = await this.getState();
-    state.userSettings = { ...settings };
-    await this.saveState(state);
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.userSettings = { ...settings };
+      await this.writeState(state);
+    });
+  }
+
+  async saveFeedback(item: Feedback): Promise<void> {
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.feedback.findIndex((entry) => entry.id === item.id);
+      if (index === -1) {
+        state.feedback.push(item);
+      } else {
+        state.feedback[index] = item;
+      }
+      await this.writeState(state);
+    });
+  }
+
+  async listFeedback(): Promise<readonly Feedback[]> {
+    return (await this.getState()).feedback;
+  }
+
+  async countFeedbackByStatus(status: FeedbackStatus): Promise<number> {
+    return (await this.getState()).feedback.filter((entry) => entry.status === status).length;
+  }
+
+  async updateFeedbackStatus(
+    feedbackId: string,
+    status: FeedbackStatus,
+    githubIssueUrl?: string,
+  ): Promise<void> {
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      const index = state.feedback.findIndex((entry) => entry.id === feedbackId);
+      const existing = index === -1 ? undefined : state.feedback[index];
+      if (!existing) return;
+      state.feedback[index] = {
+        ...existing,
+        status,
+        ...(githubIssueUrl !== undefined ? { githubIssueUrl } : {}),
+      };
+      await this.writeState(state);
+    });
+  }
+
+  async removeFeedback(feedbackId: string): Promise<void> {
+    return this.enqueue(async () => {
+      const state = await this.getState();
+      state.feedback = state.feedback.filter((entry) => entry.id !== feedbackId);
+      await this.writeState(state);
+    });
   }
 }
 
@@ -255,6 +345,7 @@ export function createInitialState(): PersistenceState {
     bookmarks: [],
     notes: [],
     highlights: [],
+    feedback: [],
     userSettings: createDefaultUserSettings(),
   };
 }
@@ -313,6 +404,7 @@ export function migrateState(input: unknown): PersistenceState {
     bookmarks: Array.isArray(candidate.bookmarks) ? candidate.bookmarks : [],
     notes: Array.isArray(candidate.notes) ? candidate.notes : [],
     highlights: Array.isArray(candidate.highlights) ? candidate.highlights : [],
+    feedback: Array.isArray(candidate.feedback) ? candidate.feedback : [],
     userSettings: {
       paletteId:
         typeof rawUserSettings.paletteId === 'string'
@@ -322,6 +414,10 @@ export function migrateState(input: unknown): PersistenceState {
         rawUserSettings.mode === 'dark' || rawUserSettings.mode === 'light'
           ? rawUserSettings.mode
           : initial.userSettings.mode,
+      ...(typeof rawUserSettings.locale === 'string' &&
+        rawUserSettings.locale.length > 0 && {
+          locale: rawUserSettings.locale,
+        }),
     },
   };
 }

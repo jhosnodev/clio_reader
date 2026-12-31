@@ -28,6 +28,10 @@ import {
   feedback as feedbackTable,
 } from './schema.js';
 
+function toEpochMs(value: number): number {
+  return value < 1_000_000_000_000 ? value * 1000 : value;
+}
+
 export class DrizzleRepository {
   constructor(private readonly db: BetterSqlite3Connection) {}
 
@@ -46,19 +50,28 @@ export class DrizzleRepository {
   }
 
   async getBook(bookId: string): Promise<Book | undefined> {
-    const result = this.db.select().from(books).where(eq(books.id, bookId)).get();
+    const result = this.db
+      .select()
+      .from(books)
+      .where(and(eq(books.id, bookId), isNull(books.deletedAt)))
+      .get();
 
     return result ? this.mapBookFromDb(result) : undefined;
   }
 
   async upsertBook(book: Book): Promise<void> {
-    const existing = await this.getBook(book.id);
+    const existing = this.db
+      .select({ id: books.id })
+      .from(books)
+      .where(eq(books.id, book.id))
+      .get();
 
     if (existing) {
       this.db
         .update(books)
         .set({
           ...this.mapBookToDb(book),
+          deletedAt: null,
           updatedAt: Math.floor(Date.now() / 1000),
         })
         .where(eq(books.id, book.id))
@@ -313,6 +326,7 @@ export class DrizzleRepository {
           locatorData: JSON.stringify(note.locator),
           selectedText: note.selectedText,
           body: note.body,
+          scope: note.scope === 'book' ? 'book' : null,
           updatedAt: now,
         })
         .where(eq(notesTable.id, note.id))
@@ -327,6 +341,7 @@ export class DrizzleRepository {
           locatorData: JSON.stringify(note.locator),
           selectedText: note.selectedText,
           body: note.body,
+          scope: note.scope === 'book' ? 'book' : null,
           createdAt: now,
           updatedAt: now,
         })
@@ -423,6 +438,7 @@ export class DrizzleRepository {
     return {
       paletteId: result.paletteId,
       mode: result.mode as UserSettings['mode'],
+      locale: result.locale ?? undefined,
     };
   }
 
@@ -441,6 +457,7 @@ export class DrizzleRepository {
         .set({
           paletteId: settings.paletteId,
           mode: settings.mode,
+          locale: settings.locale ?? null,
           updatedAt: now,
         })
         .where(eq(userSettingsTable.id, 1))
@@ -452,6 +469,7 @@ export class DrizzleRepository {
           id: 1,
           paletteId: settings.paletteId,
           mode: settings.mode,
+          locale: settings.locale ?? null,
           updatedAt: now,
         })
         .run();
@@ -582,7 +600,7 @@ export class DrizzleRepository {
       bookId: row.bookId,
       locator: JSON.parse(row.locatorData) as ReadingProgress['locator'],
       percent: row.percent,
-      updatedAt: row.updatedAt,
+      updatedAt: toEpochMs(row.updatedAt),
     };
   }
 
@@ -662,10 +680,11 @@ export class DrizzleRepository {
       id: row.id,
       bookId: row.bookId,
       locator: JSON.parse(row.locatorData) as Bookmark['locator'],
-      createdAt: row.createdAt,
+      createdAt: toEpochMs(row.createdAt),
     };
     if (row.label != null) (bookmark as { label?: string }).label = row.label;
-    if (row.updatedAt != null) (bookmark as { updatedAt?: number }).updatedAt = row.updatedAt;
+    if (row.updatedAt != null)
+      (bookmark as { updatedAt?: number }).updatedAt = toEpochMs(row.updatedAt);
     return bookmark;
   }
 
@@ -675,11 +694,12 @@ export class DrizzleRepository {
       bookId: row.bookId,
       locator: JSON.parse(row.locatorData) as Note['locator'],
       body: row.body,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      createdAt: toEpochMs(row.createdAt),
+      updatedAt: toEpochMs(row.updatedAt),
     };
     if (row.selectedText != null)
       (note as { selectedText?: string }).selectedText = row.selectedText;
+    if (row.scope === 'book') (note as { scope?: 'book' }).scope = 'book';
     return note;
   }
 
@@ -691,8 +711,8 @@ export class DrizzleRepository {
       locatorEnd: JSON.parse(row.locatorEnd) as Highlight['locatorEnd'],
       color: row.color,
       style: row.style as Highlight['style'],
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      createdAt: toEpochMs(row.createdAt),
+      updatedAt: toEpochMs(row.updatedAt),
     };
     if (row.selectedText != null)
       (highlight as { selectedText?: string }).selectedText = row.selectedText;

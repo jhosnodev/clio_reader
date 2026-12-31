@@ -20,6 +20,7 @@ interface ElectronAPI {
     filters?: Array<{ name: string; extensions: string[] }>;
   }): Promise<{ filePath: string; content: string } | null>;
   removeAllListeners(channel: string): void;
+  openExternal(url: string): Promise<boolean>;
   getAppInfo(): Promise<{ version: string; platform: string; osVersion: string }>;
   repo: {
     listBooks(): Promise<readonly unknown[]>;

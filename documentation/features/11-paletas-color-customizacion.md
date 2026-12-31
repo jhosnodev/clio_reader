@@ -118,3 +118,16 @@ interface ThemePalette {
 **Fase 3 — Sync con reader** ✅
 
 - ReaderView.tsx usa CSS vars en vez de colores inline
+
+**Fase 4 — Mobile (Etapa 3)** ✅
+
+- Datos y `buildPaletteCss` extraídos a `packages/themes` (`@clio-reader/themes`,
+  módulo puro sin DOM); `apps/desktop/src/themes.ts` conserva `applyTheme()` y
+  las helpers de localStorage re-exportando el paquete
+- Selector en la cabecera de `LibraryScreen` (`PalettePicker`: trigger con la
+  paleta activa + modal con grid 5×2 de swatches, a11y con nombre de paleta)
+- Persistencia en `UserSettings.paletteId` (JSON en mobile)
+- Inyección al reader: `ReaderScreen` llama a `window.__applyPalette(css)` en el
+  mismo script de init, antes de `__initFromHost`
+- Limitación: el chrome RN de la app permanece con la paleta fija oscura
+  (no hay dark/light en la UI nativa); el modo claro solo aplica vía lector

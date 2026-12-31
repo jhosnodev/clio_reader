@@ -13,7 +13,7 @@
 | 6    | Renderer EPUB           | ✅ Completa |
 | 7    | Progreso/settings       | ✅ En beta  |
 | 8    | Marcadores/notas        | ✅ En beta  |
-| 9    | Android (Etapa 3)       | ⏸️ Diferida |
+| 9    | Android (Etapa 3)       | 🔨 En curso |
 | 10   | Clio Feedback Core      | ⚠️ Parcial  |
 
 > **Beta lanzada:** Fases 7 y 8 entregadas en beta; a la espera de feedback de
@@ -21,8 +21,8 @@
 
 > **Orden de etapas** (fuente: [`documentation/00-vision-roadmap.md`](documentation/00-vision-roadmap.md)):
 > **Etapa 1 Desktop (actual)** → **Etapa 2 Plugin Obsidian (F-010)** → **Etapa 3 Android**
-> (Fase 9, base construida). MVP solo Desktop (Windows/Linux); sin sincronización
-> hasta validar necesidad.
+> (Fase 9, base construida; alcance ampliado con notas y marcadores). MVP solo
+> Desktop (Windows/Linux); sin sincronización hasta validar necesidad.
 
 ## 2. Arquitectura
 
@@ -74,6 +74,7 @@ Electron/Windows o Expo/Android
 apps/
   desktop/          # Electron + React (Windows/Linux)
   mobile/           # Expo + React Native (Android/iOS)
+  worker/           # Cloudflare Worker: API de feedback (D1)
 packages/
   domain/           # Entidades y reglas puras (Book, Bookmark, Note, etc.)
   reader-core/      # Contratos abstractos, ReaderAdapter, ReaderFactory, eventos
@@ -85,7 +86,8 @@ packages/
   storage/          # Repositorios locales y migraciones
   library/          # Casos de uso de biblioteca
   annotations/      # Gestión de anotaciones
-  feedback/         # Clio Feedback Core (contrato, servicio, contexto)
+  feedback/         # Clio Feedback Core (servicio, contexto, transporte, sync)
+  i18n/             # Localización EN/ES (diccionarios, store, fechas, data-i18n)
 ```
 
 ### Convenciones de paquetes
@@ -151,7 +153,8 @@ interface Bookmark {
 interface Note {
   id: string;
   bookId: string;
-  locator: ReaderLocator;
+  locator: ReaderLocator; // en notas generales: bookStartLocator(format), sin posición real
+  scope?: 'book' | 'position'; // 'book' = nota general del libro; ausente = 'position'
   selectedText?: string;
   body: string;
   createdAt: number;
@@ -181,6 +184,7 @@ interface Highlight {
 interface UserSettings {
   paletteId: string;
   mode: PaletteMode;
+  locale?: string;
 }
 ```
 
@@ -284,6 +288,11 @@ El lector (`apps/desktop/reader.html` + `reader-entry.ts`) ofrece:
 - **Márgenes** con slider de 8 a 120 px (paso 2, default 48) que persiste en `ReaderPreferences.margin`.
 - **Modo Zen**: oculta los cintillos y expande la página a todo el ancho (`max-width: none`); se entra/sale con el botón o el botón flotante.
 - Selección de texto con widget de 6 colores para resaltar o crear nota (EPUB/MD).
+- **Notas generales** (`scope: 'book'`): atadas solo al libro. Se crean con
+  "Guardar como nota general" en el panel de notas, o en la biblioteca
+  (desktop: Notas y resaltados; mobile: menú de la tarjeta). El panel las
+  muestra siempre arriba, en cualquier capítulo. En SQLite viven en
+  `notes.scope` (columna añadida con `ALTER TABLE` en `main.ts`).
 
 ### Recuperación de locator
 
@@ -418,6 +427,7 @@ interface PersistenceState {
 // En SQLite: tabla user_settings (singleton, id=1)
 // En JSON (mobile): dentro de PersistenceState.userSettings
 // Default: { paletteId: 'clio-3', mode: 'dark' }
+// locale (opcional): 'en' | 'es' — si falta, se detecta de navigator.language/app.getLocale()
 ```
 
 ## 10. Error handling
@@ -462,7 +472,7 @@ interface PersistenceState {
 | `fontFamily`       | system, serif, sans, dyslexic | system  |
 | `margin`           | 8 – 120 px                    | 48      |
 | `readingDirection` | ltr, rtl                      | ltr     |
-| `percent`          | 0 – 100                       | 0       |
+| `percent`          | 0 – 1 (fracción; la UI ×100)  | 0       |
 
 ### Colores
 
@@ -501,12 +511,12 @@ pnpm --filter @clio-reader/desktop generate-icons
 
 ### CI (GitHub Actions)
 
-| Workflow            | Trigger                         | Qué ejecuta                                   |
-| ------------------- | ------------------------------- | --------------------------------------------- |
-| `quality.yml`       | push a `main` + PR              | `pnpm validate`                               |
-| `build-checks.yml`  | PR (paths de `apps/desktop/**`) | `build:linux` + `build:win` (sin artefactos)  |
-| `windows-build.yml` | tags `v*` + manual              | `build:win` → artefacto `clio-reader-windows` |
-| `linux-build.yml`   | tags `v*` + manual              | `build:linux` → artefacto `clio-reader-linux` |
+| Workflow           | Trigger                              | Qué ejecuta                                                                                             |
+| ------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `ci.yml`           | push a `main` + PR + `workflow_call` | format, lint, type-check y tests (gate obligatorio)                                                     |
+| `build-checks.yml` | PR (paths de `apps/desktop/**`)      | `build:linux` + `build:win` (sin artefactos)                                                            |
+| `release.yml`      | push a `main` + manual               | `ci.yml` → versión + notas → builds Linux/Windows/Android (APK firmado) → GitHub Release con SHA256SUMS |
+| `pages.yml`        | push a `main` (`site/**`) + manual   | Página de descargas en GitHub Pages                                                                     |
 
 ### Aplicación mobile (Android)
 
@@ -518,6 +528,7 @@ construirlo antes de empaquetar.
 ```bash
 pnpm build                                                # Requerido: dist de packages
 pnpm --filter @clio-reader/mobile build:reader            # Genera assets/reader.html
+pnpm --filter @clio-reader/mobile generate-assets         # Iconos/splash desde apps/desktop/resources (sharp)
 pnpm --filter @clio-reader/mobile start                   # Metro
 pnpm --filter @clio-reader/mobile android                 # Metro + dispositivo/emulador
 pnpm --filter @clio-reader/mobile ios                     # Metro + simulador iOS
@@ -603,7 +614,7 @@ test: add integration tests for progress persistence
 
 - Título descriptivo y conciso
 - Revisión obligatoria antes de merge
-- CI verde: `quality.yml` (`pnpm validate`) y, para cambios en `apps/desktop/**`, `build-checks.yml` (builds Linux y Windows)
+- CI verde: `ci.yml` (format, lint, type-check y tests) y, para cambios en `apps/desktop/**`, `build-checks.yml` (builds Linux y Windows)
 - Documentar decisiones técnicas en ADR si aplica
 
 ## 17. Performance objetivo
@@ -673,6 +684,7 @@ test: add integration tests for progress persistence
 | Clio Feedback Core            | `documentation/features/16-clio-feedback-core.md`                 |
 | Continuous Release            | `documentation/features/17-continuous-release.md`                 |
 | Plugin Obsidian (F-010)       | `documentation/features/18-plugin-obsidian.md`                    |
+| Feedback remoto y errores     | `documentation/features/19-feedback-remoto.md`                    |
 | Cover optimization            | `documentation/features/cover-image-optimization.md`              |
 
 ## 19. Plataformas objetivo
@@ -728,7 +740,7 @@ test: add integration tests for progress persistence
 ### Fase 8 — En beta (feedback pendiente; mejoras siguientes)
 
 - [x] CRUD de notas en el reader (crear/listar/editar/eliminar)
-- [ ] CRUD de marcadores: crear desde el reader (resto del CRUD ya existe). **Pendiente: no funcional.** Icono de marcadores comentado en `LibraryView.tsx` (rail) y en `reader.html` (`r-mark`) hasta completar el CRUD.
+- [x] CRUD de marcadores: crear desde el reader (`#r-mark` + `setupBookmark()` + drain en `ReaderView`) y vista `BookmarksView` reactivada en el rail de `LibraryView`
 - [x] Asociar a `bookId`, locator, posición normalizada, fecha
 - [x] Notas ancladas al texto seleccionado (`locator.anchor` + `selectedText`)
 - [x] Resaltado de texto en EPUB/MD (widget flotante, 6 colores, optimista + persistencia)
@@ -736,36 +748,100 @@ test: add integration tests for progress persistence
 - [x] Ordenamiento por posición o fecha
 - [x] Integrar `@clio-reader/annotations` en desktop (filtro/orden/búsqueda/export)
 - [x] Exportar/importar anotaciones por libro como Markdown (sección de notas)
-- [ ] Reemplazar el stub `setupBookmark()` del reader
-- [ ] Mobile (Android): notas (fuera de alcance desktop)
+- [x] Reemplazar el stub `setupBookmark()` del reader (CRUD completo compartido)
+- [x] Mobile (Android): notas, resaltados y marcadores (ver Fase 9)
 
-### Fase 9 — Android (base construida, Etapa 3 — ⏸️ diferida)
+### Fase 9 — Android (base construida, Etapa 3 — 🔨 en curso)
 
-Spec: `documentation/features/14-lector-mobile-android.md`
+Spec: `documentation/features/14-lector-mobile-android.md` (incluye reporte de
+estado desktop/mobile, brecha, entorno Android y plan de trabajo).
 
 - [x] Bundle del reader reutilizable en WebView (`vite.reader.mobile.config.ts`)
 - [x] Importar, abrir, eliminar y rank de libros
 - [x] Progreso (locator + percent) y preferencias globales desde el reader
 - [x] Persistencia JSON sobre `expo-file-system` (`LocalRepository`)
-- [ ] Validar en dispositivo: worker PDF, memoria de archivos grandes, carga `file://` (ver riesgos en la spec)
-- [ ] Retomar en la Etapa 3 cuando dominio y contratos de exportación (F-001) estén maduros
+- [x] Reporte de estado y plan en la spec 14 (brecha, entorno, alcance)
+- [x] Setup entorno Android (variables, cmdline-tools, AVD) — ver spec 14 §Entorno
+- [x] Notas/resaltados mobile: init real + drain de colas + `locale`
+- [x] Vista de anotaciones en biblioteca mobile (`NotesScreen`)
+- [x] Marcadores mobile: init + drain + `BookmarksScreen` (CRUD compartido)
+- [x] Navegación mobile a anotaciones/marcadores + `initialLocator`
+- [x] Smoke en emulador: importar EPUB/PDF/CBZ/MD y abrir cada uno,
+      progreso/reanudación, CRUD de notas (drawer + `NotesScreen`), resaltado y
+      bookmark, abrir anotación en posición, cascada al eliminar libro;
+      fixes: carrera read-modify-write en `LocalRepository` y marker
+      `__VITE_PRELOAD__` del bundle del reader (PDF)
+- [x] i18n mobile EN/ES: dep `@clio-reader/i18n`, hook `useT`, toggle `ES/EN` en
+      la vista de Ajustes (persiste en `userSettings.locale`), tabs
+      compartidos `LibraryTabs`, fechas con `formatDate`/`formatRelativeDate` y
+      fallbacks Hermes (`Intl.RelativeTimeFormat`/`Intl.PluralRules`)
+- [x] Paletas mobile: `@clio-reader/themes` compartido (datos + `buildPaletteCss`),
+      grid `PalettePicker` en la vista de Ajustes, persistencia en `userSettings.paletteId`
+      e inyección `__applyPalette` al reader (chrome RN fijo oscuro)
+- [x] Vista de Ajustes mobile: icono ⚙ en el header de biblioteca →
+      `SettingsScreen` (Tema + Idioma, ← de vuelta); importar ahora es icono `+`
+- [x] Export/import anotaciones mobile: menú de largo-press en la tarjeta →
+      `ExportAnnotationsModal`; export vía caché + `expo-sharing` (share sheet
+      con archivo `.md`), import vía document picker con fallback de libro igual
+      que desktop (`annotations-transfer.ts`)
+- [x] Notas generales mobile (`scope: 'book'`): botón en el drawer del lector,
+      "Añadir nota general" en el menú de la tarjeta (`BookActionsModal`; el
+      `Alert` de Android solo admite 3 botones) y edición en `NotesScreen`
+- [x] Fix pan del visual viewport: `overscroll-behavior: none` en
+      `.r-scroll`/`.drawer-body` + `touch-action: none` en chrome del reader
+      (validado con 12 gestos por CDP)
+- [x] Gestos de drawer: swipe desde borde izquierdo para abrir/cerrar +
+      back del sistema remapeado (cierra drawer → panel → lector → biblioteca)
+- [x] Lectura continua EPUB/MD: contrato `getChapterContentAt`, ventana de
+      max. 4 secciones con preload por scroll y trim con compensación;
+      anclaje de anotaciones por sección; smoke EPUB (G1–G10) y MD en emulador
+- [x] Paridad de biblioteca con desktop: Inicio/Colección (búsqueda, filtros
+      y orden vía `filterBookCollection` de `@clio-reader/library`), Notas con
+      filtro por libro y orden por posición (`annotationPositionKey` de
+      `@clio-reader/annotations`), importar varios archivos o una carpeta (SAF)
+      con progreso y rechazo de archivos ilegibles
+- [x] CI de Android: job `build-android` en `release.yml` (prebuild + APK firmado
+      con keystore de release vía plugin `release-signing.cjs`) publicado en la
+      GitHub Release; secretos y pasos en spec 15 §6.1
+- [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
+      (ver riesgos en la spec; worker PDF ya validado ✅)
+- [ ] Retomar resto de Etapa 3 (feedback) cuando aplique
 
 ### Clio Feedback Core (Fase 10)
 
 Spec: `documentation/features/16-clio-feedback-core.md`
+Guía de despliegue/envío remoto: `documentation/features/19-feedback-remoto.md`
+Defaults aprobados: Worker+D1, installation ID persistente, retención 180 días,
+sin adjuntos v1, revisor manual, sin notificaciones v1 (spec §0.1).
 
 - [x] Contrato y validación en `packages/domain` (`Feedback*`, `createFeedback`)
 - [x] Servicio y contexto en `packages/feedback` (`FeedbackService`, `collectFeedbackContext`)
 - [x] Cola local SQLite: tabla `feedback` + métodos en `DrizzleRepository`
 - [x] Bridge desktop (IPC `repo:*-feedback`, `get-app-info`, preload, `feedback-bridge.ts`)
 - [x] UI `FeedbackPanel` (reacciones, categoría, comentario, aviso de privacidad)
-- [x] Entradas: Rail "Compartir feedback" + "Reportar problema" en `LoadErrorState`
+- [x] i18n `feedback.*` EN/ES
+- [x] Entrada "Reportar problema" en `LoadErrorState`
 - [x] Identificador de instalación aleatorio (`localStorage`)
-- [ ] Fase 1 en Mobile (UI + `LocalRepository`)
-- [ ] Fase 2: API de recepción + sincronización de la cola
+- [x] **1b:** Reactivar Rail "Compartir feedback" en `LibraryView` con i18n
+- [ ] **1b:** Entry point en Ajustes — _N/A: no existe pantalla de Ajustes; pendiente cuando se cree_
+- [x] **1b:** Tests de lógica del panel (`panel-model`) y bridge
+- [ ] **Tests UI render** `FeedbackPanel` (no hay testing-library; lógica ya testada)
+- [ ] **E2E offline→sync** con endpoint real
+- [x] Fase 1 en Mobile (UI + `LocalRepository`): `FeedbackPanel` RN, cola
+      `feedback` en `PersistenceState` (schema v4 + migración), installation ID
+      en `KeyValueStore`, entries en `SettingsScreen` y `loadError`;
+      `panel-model` compartido desde `packages/feedback`
+- [ ] Sync en mobile (Fase 2; hoy solo cola local `received`)
+- [x] Fase 2: Worker `apps/worker` (POST /feedback, D1, idempotencia, rate limit)
+- [x] Fase 2: transporte + sync cliente (`received` → `sent` / `closed`, backoff)
+- [x] Fase 2: endpoint real desplegado (Worker `clio-feedback` + D1) y verificado E2E
+      desde desktop dev (`apps/desktop/.env.local`)
+- [ ] Fase 2: `VITE_FEEDBACK_API_URL` en el build de release (variable de repo en CI)
 - [ ] Fase 3: revisión/grupos + GitHub Issues
 - [ ] Fase 4: dashboards y notificaciones de seguimiento
-- [ ] Decisiones pendientes: retención, backend, límites de frecuencia
+
+> Tests actuales (74): dominio, servicio, contexto, sync, transporte, worker,
+> `panel-model`, bridge, cola `LocalRepository`. Detalle en spec §"Qué falta explícito".
 
 ### Features futuras (fuera del MVP)
 
@@ -781,3 +857,44 @@ Spec: `documentation/features/16-clio-feedback-core.md`
 | F-011 | IA sobre las notas          | `04-features-futuros.md` (horizonte)     |
 
 > F-005 (lectura Markdown) y F-008 (exportar/importar anotaciones) ya están implementadas.
+
+## 21. Internacionalización (i18n)
+
+Paquete propio `@clio-reader/i18n` (sin dependencias), idiomas `en` y `es`.
+
+### Diccionarios
+
+- `packages/i18n/src/en.ts` es la fuente de verdad: `MessageKey = keyof typeof en`.
+- `es.ts` es `Record<MessageKey, string>` → la completitud la garantiza el type-check
+  más un test runtime de paridad (`packages/i18n/tests/completeness.test.ts`).
+- Namespace keys: `app.*`, `library.*`, `reader.*`, `feedback.*`, `export.*`, `native.*`.
+- Plurales: claves `.one`/`.other` resueltas con `Intl.PluralRules` vía `tp(baseKey, count)`.
+
+### API
+
+```typescript
+translate(locale, key, params?)   // parámetros {name} en la plantilla
+tp(baseKey, count, params?)       // plural
+getLocale()/setLocale(l)/t(key)   // store en memoria
+detectLocale(navigatorLanguage?)  // fallback: DEFAULT_LOCALE ('es')
+formatDate(ts, locale) / formatRelativeDate(ts, locale)
+applyStaticTranslations(document) // nodos data-i18n / -title / -placeholder / -aria
+```
+
+### Flujo de locale (desktop)
+
+1. `main.tsx` llama `bootstrapLocale()` antes del render (localStorage `clio-lang` → `navigator.language`).
+2. `App.tsx` hidrata desde SQLite (`UserSettings.locale`, fuente de verdad) al arrancar.
+3. Cambio de idioma (Rail de `LibraryView`): `setLocale` + `persistLocale` + `saveUserSettings`.
+4. El lector (webview) recibe `locale` en `__initFromHost` (`ReaderView`) y lo aplica en
+   `reader-entry.ts` con `setLocale` + `applyStaticTranslations`; sin host (mobile), usa
+   `detectLocale(navigator.language)`.
+5. Diálogos nativos de Electron usan `translate(dialogLocale, 'native.*')`; `dialogLocale`
+   se hidrata en `app.whenReady()` y se actualiza en `repo:save-user-settings`.
+
+### Reglas
+
+- No añadir strings literales al UI: siempre `t('key')` (React con hook `useT`) o atributos `data-i18n`.
+- `packages/reader-core` no importa i18n: el formateo localizado del progreso lo aporta
+  `reader-entry` (`formatLabel` con `t()`), no `formatProgressLabel`.
+- Nuevas keys: añadir en `en.ts` y `es.ts` juntos (el test de paridad falla si falta una).

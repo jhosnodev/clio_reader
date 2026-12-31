@@ -6,7 +6,7 @@
 | **Autor**                         | Manus AI                                             |
 | **Fecha de creación**             | 13 de octubre de 2026                                |
 | **Fecha de última actualización** | 7 de noviembre de 2026                               |
-| **Estado**                        | ✅ Implementada (paquete + UI desktop)               |
+| **Estado**                        | ✅ Implementada (paquete + UI desktop y mobile)      |
 | **Versión del documento**         | 1.0.0                                                |
 
 ## Objetivo
@@ -54,6 +54,13 @@ exportedAt: 2026-10-13T00:00:00Z
 - **Nota** — cuerpo del comentario del usuario
   <!-- clio:note {"id":"note-1","locator":{"cfi":"epubcfi(/6/4!/4/2/2:0)","anchor":{"start":42,"end":80}},"selectedText":"Otro pasaje subrayado","body":"cuerpo del comentario","createdAt":1730000000000,"updatedAt":1730000001000} -->
 ```
+
+### Notas generales
+
+Las notas con `scope: 'book'` (sin página) van primero, bajo `## Notas
+generales` (texto según el idioma de la app), de la más antigua a la más
+nueva. Su bloque lleva `"scope":"book"`; al importar se ignora cualquier
+`selectedText` y no cuentan como no resueltas aunque falte el locator.
 
 ## Reimportación
 

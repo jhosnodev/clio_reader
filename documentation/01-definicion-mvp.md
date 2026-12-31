@@ -50,7 +50,7 @@ El orden es **Desktop → Plugin de Obsidian → Android**, definido en [`00-vis
 
 1. **Etapa 1 — Desktop (MVP y consolidación):** base de plataforma, dominio y almacenamiento local, renderers, progreso y anotaciones, UX/rendimiento, distribución; y como cierre, la exportación completa de metadata/conocimiento (F-001). El corte acotado de notas/resaltados a Markdown (F-008) ya está implementado.
 2. **Etapa 2 — Plugin de Obsidian (F-010):** notas y resaltados en el vault, deep links, preservación de IDs y detección de conflictos.
-3. **Etapa 3 — Android:** la base de la Fase 9 queda construida y se retoma cuando el dominio y los contratos de exportación estén maduros.
+3. **Etapa 3 — Android:** la base de la Fase 9 está construida y su desarrollo sigue en curso (notas, resaltados, marcadores, i18n, paletas, export/import); no condiciona el MVP de Desktop.
 
 ## 7. Documentación relacionada
 

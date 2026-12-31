@@ -34,3 +34,17 @@ export {
   NoteNotFoundError,
   HighlightNotFoundError,
 } from './errors.js';
+export type {
+  CollectionQuery,
+  CollectionStatusFilter,
+  CollectionFormatFilter,
+  CollectionSort,
+} from './collection.js';
+export {
+  getReadingStatus,
+  filterBookCollection,
+  recentlyOpenedBooks,
+  recentlyAddedBooks,
+  collectionLanguages,
+  countReadingBooks,
+} from './collection.js';

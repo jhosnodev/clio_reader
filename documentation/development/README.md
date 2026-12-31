@@ -69,9 +69,9 @@ pnpm validate
 
 ## CI en pull requests
 
-- `quality.yml` ejecuta `pnpm validate` en cada PR y push a `main` (gate obligatorio).
+- `ci.yml` ejecuta format, lint, type-check y tests en cada PR y push a `main` (gate obligatorio).
 - `build-checks.yml` ejecuta builds reales de Linux y Windows en PRs que tocan `apps/desktop/**` o el lockfile.
-- Los builds de release (`windows-build.yml`, `linux-build.yml`) se disparan con tags `v*` o manualmente.
+- `release.yml` publica un GitHub Release (Linux + Windows) en cada push a `main` o manualmente.
 
 ## Solución a problemas comunes
 

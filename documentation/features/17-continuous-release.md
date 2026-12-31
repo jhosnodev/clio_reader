@@ -86,15 +86,15 @@ Reglas:
 
 `scripts/next-version.test.ts` cubre: parseo, incremento, orden semver, tags malformados, anti-reutilización, base como mínimo y errores de validación.
 
-## Fase 3 — CI (pendiente)
+## Fase 3 — CI
 
 `.github/workflows/ci.yml` (sustituye a `quality.yml`): triggers `push` a `main`, `pull_request` y `workflow_call`; pasos separados de format, lint, type-check y tests. Un fallo impide la publicación.
 
-## Fase 4 — Workflow de Release (pendiente)
+## Fase 4 — Workflow de Release
 
 `release.yml`: `push` a `main` + `workflow_dispatch`. Jobs: `validate` (reutiliza `ci.yml`) → `prepare` (versión + notas) → `build-linux` / `build-windows` → `publish` (único con `permissions: contents: write`; checksums SHA256, tag y GitHub Release).
 
-## Fase 5 — Seguridad (pendiente, se aplica con la Fase 4)
+## Fase 5 — Seguridad (aplicada con la Fase 4)
 
 `contents: write` solo en `publish`; `GITHUB_TOKEN` (sin PAT); Actions fijadas a SHA; sin publicación si fallan tests; sin sobrescritura de tags/releases; `concurrency.cancel-in-progress: false`.
 

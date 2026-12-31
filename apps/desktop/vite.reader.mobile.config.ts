@@ -45,7 +45,12 @@ function inlineEverything(): Plugin {
 
       for (const [key, item] of Object.entries(bundle)) {
         if (item.type === 'chunk' && key.endsWith('.js')) {
-          const code = item.code.replace(/<\/script>/gi, '<\\/script>');
+          // build-import-analysis (que reemplaza este marker) corre después que
+          // los plugins de usuario y ya no verá el chunk (lo inlineamos y borramos);
+          // en single-file no hay deps externas que pre-cargar.
+          const code = item.code
+            .replace(/__VITE_PRELOAD__/g, '[]')
+            .replace(/<\/script>/gi, '<\\/script>');
           const re = new RegExp(
             `<script[^>]+src="[^"]*${escapeRegExp(basename(key))}"[^>]*>\\s*</script>`,
           );
@@ -77,7 +82,7 @@ export default defineConfig({
     emptyOutDir: true,
     cssCodeSplit: false,
     assetsInlineLimit: 100_000_000,
-    modulePreload: { polyfill: false },
+    modulePreload: false,
     rollupOptions: {
       input: {
         reader: resolve(__dirname, 'reader.html'),
@@ -102,6 +107,8 @@ export default defineConfig({
       '@clio-reader/storage': resolve(__dirname, '../../packages/storage/src'),
       '@clio-reader/library': resolve(__dirname, '../../packages/library/src'),
       '@clio-reader/annotations': resolve(__dirname, '../../packages/annotations/src'),
+      '@clio-reader/i18n': resolve(__dirname, '../../packages/i18n/src'),
+      '@clio-reader/themes': resolve(__dirname, '../../packages/themes/src'),
     },
   },
 });

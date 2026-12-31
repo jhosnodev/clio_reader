@@ -82,6 +82,7 @@ CREATE TABLE IF NOT EXISTS `notes` (
   `locator_data` text NOT NULL,
   `selected_text` text,
   `body` text NOT NULL,
+  `scope` text,
   `created_at` integer NOT NULL DEFAULT (unixepoch()),
   `updated_at` integer NOT NULL DEFAULT (unixepoch()),
   `deleted_at` integer,
@@ -110,6 +111,7 @@ CREATE TABLE IF NOT EXISTS `user_settings` (
   `id` integer PRIMARY KEY DEFAULT 1,
   `palette_id` text NOT NULL DEFAULT 'clio-3',
   `mode` text NOT NULL DEFAULT 'dark',
+  `locale` text,
   `updated_at` integer NOT NULL DEFAULT (unixepoch())
 );
 

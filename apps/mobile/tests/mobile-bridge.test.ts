@@ -12,6 +12,10 @@ vi.mock('expo-file-system', () => ({
   writeAsStringAsync: vi.fn(),
   copyAsync: vi.fn(),
   deleteAsync: vi.fn(),
+  StorageAccessFramework: {
+    requestDirectoryPermissionsAsync: vi.fn(),
+    readDirectoryAsync: vi.fn(),
+  },
   EncodingType: { Base64: 'base64' },
 }));
 
@@ -76,6 +80,68 @@ describe('Mobile Bridge', () => {
       const result = await bridge.pickFile();
 
       expect(result).toBeNull();
+    });
+
+    it('pickBookFiles devuelve todos los archivos elegidos', async () => {
+      const pickerResult: PickerResult = {
+        canceled: false,
+        assets: [
+          { uri: 'file:///cache/a.epub', name: 'a.epub', mimeType: 'application/epub+zip' },
+          { uri: 'file:///cache/b.md', name: 'b.md' },
+        ],
+      };
+      vi.mocked(mockDocumentPicker.getDocumentAsync).mockResolvedValue(pickerResult);
+
+      const { createMobileBridge } = await import('../src/bridges/mobile-bridge');
+      const result = await createMobileBridge().pickBookFiles();
+
+      expect(mockDocumentPicker.getDocumentAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ multiple: true }),
+      );
+      expect(result).toEqual([
+        { uri: 'file:///cache/a.epub', name: 'a.epub', mimeType: 'application/epub+zip' },
+        { uri: 'file:///cache/b.md', name: 'b.md' },
+      ]);
+    });
+
+    it('pickBookFiles devuelve una lista vacía si se cancela', async () => {
+      const pickerResult: PickerResult = { canceled: true, assets: [] };
+      vi.mocked(mockDocumentPicker.getDocumentAsync).mockResolvedValue(pickerResult);
+
+      const { createMobileBridge } = await import('../src/bridges/mobile-bridge');
+      expect(await createMobileBridge().pickBookFiles()).toEqual([]);
+    });
+
+    it('pickBookFolder lista solo libros de la carpeta, ordenados por nombre', async () => {
+      const base =
+        'content://com.android.externalstorage.documents/tree/primary%3ADownload%2Flibros/document/primary%3ADownload%2Flibros%2F';
+      vi.mocked(
+        mockFileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync,
+      ).mockResolvedValue({
+        granted: true,
+        directoryUri: 'content://tree',
+      });
+      vi.mocked(mockFileSystem.StorageAccessFramework.readDirectoryAsync).mockResolvedValue([
+        `${base}viaje.md`,
+        `${base}notas.txt.bak`,
+        `${base}Atlas%20de%20mapas.pdf`,
+      ]);
+
+      const { createMobileBridge } = await import('../src/bridges/mobile-bridge');
+      const result = await createMobileBridge().pickBookFolder();
+
+      expect(result?.map((source) => source.name)).toEqual(['Atlas de mapas.pdf', 'viaje.md']);
+    });
+
+    it('pickBookFolder devuelve null si no se concede acceso', async () => {
+      vi.mocked(
+        mockFileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync,
+      ).mockResolvedValue({
+        granted: false,
+      });
+
+      const { createMobileBridge } = await import('../src/bridges/mobile-bridge');
+      expect(await createMobileBridge().pickBookFolder()).toBeNull();
     });
 
     it('should register lifecycle callbacks', async () => {

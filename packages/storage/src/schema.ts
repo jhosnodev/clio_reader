@@ -102,6 +102,7 @@ export const notes = sqliteTable('notes', {
   locatorData: text('locator_data').notNull(),
   selectedText: text('selected_text'),
   body: text('body').notNull(),
+  scope: text('scope'),
   createdAt: integer('created_at')
     .notNull()
     .default(sql`(unixepoch())`),
@@ -138,6 +139,7 @@ export const userSettings = sqliteTable('user_settings', {
   id: integer('id').primaryKey().default(1),
   paletteId: text('palette_id').notNull().default('clio-3'),
   mode: text('mode').notNull().default('dark'), // 'dark' | 'light'
+  locale: text('locale'),
   updatedAt: integer('updated_at')
     .notNull()
     .default(sql`(unixepoch())`),
@@ -159,7 +161,7 @@ export const feedback = sqliteTable('feedback', {
   locale: text('locale'),
   diagnosticsConsent: integer('diagnostics_consent', { mode: 'boolean' }).notNull().default(false),
   followUpConsent: integer('follow_up_consent', { mode: 'boolean' }).notNull().default(false),
-  status: text('status').notNull().default('received'),
+  status: text('status').notNull().default('received'), // 'received' | 'queued' | 'sent' | 'reviewed' | 'linked' | 'closed'
   githubIssueUrl: text('github_issue_url'),
   createdAt: integer('created_at')
     .notNull()

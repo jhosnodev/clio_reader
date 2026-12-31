@@ -13,14 +13,22 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 import type { ReaderDocument, TocNavEntry, TocTree } from '@clio-reader/reader-core';
-import { ReaderFactory, hasTextAnchor, withTextAnchor } from '@clio-reader/reader-core';
+import {
+  OPEN_URL_SENTINEL,
+  ReaderFactory,
+  classifyReaderLink,
+  findTextMatches,
+  hasTextAnchor,
+  isSearchableQuery,
+  withTextAnchor,
+} from '@clio-reader/reader-core';
 import {
   DEFAULT_READER_MARGIN,
   type ReaderPreferences,
   type ReaderLocator,
   type TextAnchor,
 } from '@clio-reader/domain';
-import { highlightRegistryName } from '@clio-reader/annotations';
+import { highlightRegistryName, locatorsEqual } from '@clio-reader/annotations';
 import { EpubReaderAdapter } from '@clio-reader/reader-epub';
 import { PdfReaderAdapter } from '@clio-reader/reader-pdf';
 import { CbzReaderAdapter } from '@clio-reader/reader-cbz';
@@ -36,13 +44,45 @@ import {
   webviewThemeFor,
 } from './reader-prefs';
 import { createProgressBar } from './reader-progress-controller';
+import { createWheelPager, scrollCommandForKey, wheelDeltaPx } from './reader-scroll';
 import type { ProgressBarController } from './reader-progress-controller';
 import { createSelectionGate } from './reader-selection-gate';
 import type { SelectionGate } from './reader-selection-gate';
 import { scrollRatio, scrollTopForRatio } from './reader-progress-bar';
 import {
+  classifyMove,
+  dragProgress,
+  effectiveDelta,
+  gestureVelocity,
+  isInEdgeZone,
+  resolveBackAction,
+  shouldCommit,
+  type DragMode,
+} from './reader-gestures';
+import {
+  chapterBoundaryScrollTop,
+  initialWindow,
+  preloadAction,
+  sectionIndexAt,
+  sectionProgressRatio,
+  trimPlan,
+  type SectionBox,
+  type WindowRange,
+} from './reader-continuous';
+import {
+  applyStaticTranslations,
+  coerceLocale,
+  detectLocale,
+  setLocale,
+  t,
+  tp,
+} from '@clio-reader/i18n';
+import {
   isSameDocumentPosition,
   parseLocator,
+  progressPercent,
+  withProgression,
+  withPageScroll,
   withScrollRatio,
 } from './components/reader-progress';
 import type { WebviewTheme } from './reader-prefs';
@@ -50,10 +90,12 @@ import {
   clearHighlightRanges,
   clearNoteHighlights,
   captureSelection,
+  getPlainText,
   indexChapterText,
   paintActiveNoteHighlight,
   paintHighlightRanges,
   paintNoteHighlights,
+  paintSearchHighlight,
   resolveAnchorRange,
 } from './reader-text-anchor';
 
@@ -132,17 +174,20 @@ const IMG_SRC_REGEX = /<img\b([^>]*?)src\s*=\s*["']([^"']+)["']([^>]*?)>/gi;
 const SVG_IMAGE_HREF_RE = /<image\b([^>]*?)(?:xlink:)?href\s*=\s*["']([^"']+)["']([^>]*?)>/gi;
 const FAILED_IMG_CLASS = 'epub-img-failed';
 
-let previousBlobUrls: string[] = [];
+/** Caché acumulativa de blob URLs por documento: en lectura continua varias
+ *  secciones conviven en el DOM y revocar la del render anterior rompería sus
+ *  imágenes. Se vacía al cargar un documento nuevo. */
+const blobUrlBySrc = new Map<string, string>();
 
-function revokePreviousBlobUrls(): void {
-  for (const url of previousBlobUrls) {
+function resetImageBlobUrls(): void {
+  for (const url of blobUrlBySrc.values()) {
     try {
       URL.revokeObjectURL(url);
     } catch {
       /* ignore */
     }
   }
-  previousBlobUrls = [];
+  blobUrlBySrc.clear();
 }
 
 function addFailedImgClass(match: string): string {
@@ -180,14 +225,17 @@ async function resolveImagesInHtml(readerDoc: ReaderDocument, html: string): Pro
   if (allSrcs.length === 0) return html;
   if (!readerDoc.getImageData) return html;
 
-  revokePreviousBlobUrls();
-  const newBlobUrls: string[] = [];
   const blobUrlCache = new Map<string, string>();
 
   const srcsToResolve = [
     ...new Set(allSrcs.filter((s) => !s.startsWith('data:') && !s.startsWith('blob:'))),
   ];
   for (const src of srcsToResolve) {
+    const cached = blobUrlBySrc.get(src);
+    if (cached) {
+      blobUrlCache.set(src, cached);
+      continue;
+    }
     try {
       const result = await readerDoc.getImageData(src);
       if (result) {
@@ -197,8 +245,8 @@ async function resolveImagesInHtml(readerDoc: ReaderDocument, html: string): Pro
           { type: result.mimeType },
         );
         const blobUrl = URL.createObjectURL(blob);
+        blobUrlBySrc.set(src, blobUrl);
         blobUrlCache.set(src, blobUrl);
-        newBlobUrls.push(blobUrl);
       } else {
         blobUrlCache.set(src, '');
       }
@@ -207,7 +255,6 @@ async function resolveImagesInHtml(readerDoc: ReaderDocument, html: string): Pro
     }
   }
 
-  previousBlobUrls = newBlobUrls;
   let resultHtml = html;
   for (const [src, blobUrl] of blobUrlCache) {
     const safeSrc = escapeRegExp(src);
@@ -268,7 +315,7 @@ function parseQueryParams(): QueryParams {
   const hostParams = readHostParams();
   const uri = params.get('uri') ?? hostParams.uri;
   const format = (params.get('format') ?? hostParams.format)?.toLowerCase();
-  if (!uri) throw new ReaderError('Falta el parámetro "uri" en la URL');
+  if (!uri) throw new ReaderError(t('reader.error.missingUri'));
   if (!format || !isSupportedFormat(format))
     throw new ReaderError(`Formato no soportado: "${format ?? 'desconocido'}"`);
   return { uri, format };
@@ -276,6 +323,10 @@ function parseQueryParams(): QueryParams {
 
 function isSupportedFormat(value: string): value is SupportedFormat {
   return (SUPPORTED_FORMATS as readonly string[]).includes(value);
+}
+
+function openErrorMessage(error: unknown): string {
+  return error instanceof ReaderError ? error.message : t('reader.error.unreadable');
 }
 
 class ReaderError extends Error {
@@ -315,7 +366,7 @@ function setUIState(state: UIState): void {
 
   if (loading) loading.style.display = state.type === 'loading' ? 'flex' : 'none';
   if (error) error.style.display = state.type === 'error' ? 'flex' : 'none';
-  if (page) page.style.display = state.type === 'content' ? 'block' : 'none';
+  if (page) page.style.display = state.type === 'content' ? '' : 'none';
   if (bar) bar.style.display = state.type === 'content' ? 'flex' : 'none';
   if (foot) foot.style.display = state.type === 'content' ? 'flex' : 'none';
 
@@ -323,6 +374,379 @@ function setUIState(state: UIState): void {
     const msg = document.getElementById('reader-error-message');
     if (msg) msg.textContent = state.message;
   }
+}
+
+/* ==========================================================================
+   Lectura continua (EPUB/MD): ventana de capítulos en un solo scroll
+   ========================================================================== */
+
+interface ContinuousSectionRoot {
+  readonly index: number;
+  readonly el: HTMLElement;
+}
+
+interface ContinuousState {
+  readonly doc: ReaderDocument;
+  readonly count: number;
+  window: WindowRange;
+  sections: SectionBox[];
+  current: number;
+  busy: boolean;
+  dirty: boolean;
+  raf: number | null;
+}
+
+let continuous: ContinuousState | null = null;
+let reanchorTimer: ReturnType<typeof setTimeout> | null = null;
+
+function isContinuousDoc(doc: ReaderDocument): boolean {
+  return (
+    doc.capabilities.reflowable &&
+    typeof doc.getChapterContentAt === 'function' &&
+    typeof doc.getChapterCount === 'function'
+  );
+}
+
+function windowFromSections(sections: readonly SectionBox[]): WindowRange {
+  if (sections.length === 0) return { first: 0, last: -1 };
+  return { first: sections[0]!.index, last: sections[sections.length - 1]!.index };
+}
+
+function continuousSectionElements(): HTMLElement[] {
+  const page = document.getElementById('page');
+  if (!page) return [];
+  const els = [...page.querySelectorAll<HTMLElement>('section.r-chapter')];
+  els.sort((a, b) => Number(a.dataset.chapterIdx) - Number(b.dataset.chapterIdx));
+  return els;
+}
+
+function currentSectionElement(): HTMLElement | null {
+  if (!continuous) return null;
+  const current = continuous.current;
+  return (
+    continuousSectionElements().find((el) => Number(el.dataset.chapterIdx) === current) ?? null
+  );
+}
+
+/** Cajas de las secciones cargadas, en coordenadas del contenido de scroll. */
+function measureContinuousSections(): SectionBox[] {
+  const scroll = document.getElementById('r-scroll');
+  const page = document.getElementById('page');
+  if (!scroll || !page) return [];
+  const els = continuousSectionElements();
+  if (els.length === 0) return [];
+  const scrollRect = scroll.getBoundingClientRect();
+  const scrollTop = scroll.scrollTop;
+  const toContentY = (rectTop: number): number => rectTop - scrollRect.top + scrollTop;
+  const boxes: SectionBox[] = [];
+  for (let i = 0; i < els.length; i++) {
+    const top = toContentY(els[i]!.getBoundingClientRect().top);
+    const end =
+      i + 1 < els.length
+        ? toContentY(els[i + 1]!.getBoundingClientRect().top)
+        : toContentY(page.getBoundingClientRect().bottom);
+    boxes.push({ index: Number(els[i]!.dataset.chapterIdx), top, end });
+  }
+  return boxes;
+}
+
+function contentTopInScroll(el: HTMLElement, scroll: HTMLElement): number {
+  return el.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+}
+
+/** Aplica `mutate` manteniendo fija la posición en pantalla del ancla. */
+function withScrollAnchor(
+  scroll: HTMLElement,
+  anchor: HTMLElement | null,
+  mutate: () => void,
+): void {
+  if (!anchor) {
+    mutate();
+    return;
+  }
+  const before = contentTopInScroll(anchor, scroll);
+  mutate();
+  const after = contentTopInScroll(anchor, scroll);
+  if (after !== before) scroll.scrollTop += after - before;
+}
+
+/** Tras insertar contenido por encima, las imágenes que aún cargan siguen
+ *  desplazando el ancla: se re-aplica la corrección al asentar el layout. */
+function scheduleScrollReanchor(scroll: HTMLElement, anchor: HTMLElement): void {
+  const before = contentTopInScroll(anchor, scroll);
+  const scrollTopAtSchedule = scroll.scrollTop;
+  if (reanchorTimer !== null) clearTimeout(reanchorTimer);
+  reanchorTimer = setTimeout(() => {
+    reanchorTimer = null;
+    if (!anchor.isConnected || scroll.scrollTop !== scrollTopAtSchedule) return;
+    const after = contentTopInScroll(anchor, scroll);
+    if (after !== before) scroll.scrollTop += after - before;
+  }, SCROLL_SETTLE_MS);
+}
+
+function sectionScrollRange(box: SectionBox): { start: number; end: number } {
+  return { start: box.index === 0 ? 0 : box.top, end: box.end };
+}
+
+function applyContinuousScrollPosition(
+  scroll: HTMLElement,
+  sections: readonly SectionBox[],
+  target: number,
+  restoreRatio?: number,
+): void {
+  const box = sections.find((s) => s.index === target);
+  if (!box) {
+    scroll.scrollTop = 0;
+    return;
+  }
+  const { start, end } = sectionScrollRange(box);
+  if (typeof restoreRatio === 'number') {
+    const scrollable = Math.max(0, end - start - scroll.clientHeight);
+    const ratio = Math.min(1, Math.max(0, restoreRatio));
+    scroll.scrollTop = start + ratio * scrollable;
+  } else {
+    scroll.scrollTop = start;
+  }
+}
+
+async function buildContinuousSection(
+  doc: ReaderDocument,
+  idx: number,
+): Promise<HTMLElement | null> {
+  if (!doc.getChapterContentAt) return null;
+  const raw = await doc.getChapterContentAt(idx);
+  const resolved = await resolveImagesInHtml(doc, raw);
+  const section = document.createElement('section');
+  section.className = 'r-chapter';
+  section.dataset.chapterIdx = String(idx);
+  section.innerHTML = sanitizeHtml(resolved);
+  return section;
+}
+
+async function buildContinuousWindow(
+  readerDoc: ReaderDocument,
+  preferences: ReaderPreferences,
+  target: number,
+  restoreRatio?: number,
+): Promise<void> {
+  const contentEl = document.getElementById('page');
+  const scroll = document.getElementById('r-scroll');
+  if (!contentEl || !scroll) return;
+
+  continuous = null;
+  cancelScrollSettle();
+
+  const count = (await readerDoc.getChapterCount?.()) ?? 0;
+  const range = initialWindow(target, count);
+
+  contentEl.innerHTML = '';
+  for (let idx = range.first; idx <= range.last; idx++) {
+    const section = await buildContinuousSection(readerDoc, idx);
+    if (section) contentEl.append(section);
+  }
+  await installThemeStyle(readerDoc, preferences, contentEl);
+
+  const sections = measureContinuousSections();
+  continuous = {
+    doc: readerDoc,
+    count,
+    window: windowFromSections(sections),
+    sections,
+    current: target,
+    busy: false,
+    dirty: false,
+    raf: null,
+  };
+
+  applyContinuousScrollPosition(scroll, sections, target, restoreRatio);
+  refreshProgressFromScroll();
+  if (typeof restoreRatio === 'number') scheduleContinuousSettle(target, restoreRatio);
+  await updateChapterInfo(readerDoc);
+}
+
+async function renderContinuous(
+  readerDoc: ReaderDocument,
+  preferences: ReaderPreferences,
+  restoreRatio?: number,
+): Promise<void> {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+  const target = readerDoc.getCurrentChapterIndex ? await readerDoc.getCurrentChapterIndex() : 0;
+
+  if (continuous && continuous.doc === readerDoc) {
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    if (sections.some((s) => s.index === target)) {
+      cancelScrollSettle();
+      applyContinuousScrollPosition(scroll, sections, target, restoreRatio);
+      refreshProgressFromScroll();
+      if (typeof restoreRatio === 'number') scheduleContinuousSettle(target, restoreRatio);
+      await updateChapterInfo(readerDoc);
+      continuous.current = target;
+      return;
+    }
+    continuous = null;
+  }
+
+  await buildContinuousWindow(readerDoc, preferences, target, restoreRatio);
+}
+
+/** Sincroniza el capítulo actual del adaptador con la sección visible. */
+async function syncAdapterToSection(idx: number): Promise<void> {
+  const state = continuous;
+  if (!state || state.current === idx || !state.doc.goToChapter) return;
+  try {
+    await state.doc.goToChapter(idx);
+    state.current = idx;
+    await updateChapterInfo(state.doc);
+    scheduleLocatorRefresh();
+  } catch (error) {
+    console.warn('[reader-entry] no se pudo sincronizar el capítulo:', error);
+  }
+}
+
+function scheduleContinuousTick(): void {
+  const state = continuous;
+  if (!state) return;
+  if (state.busy) {
+    state.dirty = true;
+    return;
+  }
+  if (state.raf !== null) return;
+  state.raf = requestAnimationFrame(() => {
+    state.raf = null;
+    void continuousTick();
+  });
+}
+
+async function continuousTick(): Promise<void> {
+  const state = continuous;
+  if (!state || state.busy) return;
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+
+  state.busy = true;
+  try {
+    const sections = measureContinuousSections();
+    state.sections = sections;
+    if (sections.length === 0) return;
+    const readingY = scroll.scrollTop;
+    const nextCurrent = sectionIndexAt(sections, readingY);
+    if (nextCurrent >= 0 && nextCurrent !== state.current) {
+      await syncAdapterToSection(nextCurrent);
+      if (continuous === state && state.current === nextCurrent) {
+        await updateTocCurrent(state.doc);
+        refreshNoteHighlights();
+        refreshHighlightHighlights();
+      }
+    }
+
+    const action = preloadAction({
+      readingY,
+      viewportHeight: scroll.clientHeight,
+      sections,
+      window: state.window,
+      count: state.count,
+    });
+    if (action === 'append') await continuousAppend(state);
+    else if (action === 'prepend') await continuousPrepend(state, scroll);
+
+    if (continuous === state) await continuousTrim(state, scroll);
+  } catch (error) {
+    console.warn('[reader-entry] continuous tick falló:', error);
+  } finally {
+    state.busy = false;
+    if (state.dirty) {
+      state.dirty = false;
+      scheduleContinuousTick();
+    }
+  }
+}
+
+async function continuousAppend(state: ContinuousState): Promise<void> {
+  const target = state.window.last + 1;
+  if (target >= state.count) return;
+  const section = await buildContinuousSection(state.doc, target);
+  const page = document.getElementById('page');
+  if (!section || !page || continuous !== state) return;
+  page.insertBefore(section, themeStyleElement(page));
+  state.sections = measureContinuousSections();
+  state.window = windowFromSections(state.sections);
+}
+
+async function continuousPrepend(state: ContinuousState, scroll: HTMLElement): Promise<void> {
+  const target = state.window.first - 1;
+  if (target < 0) return;
+  const section = await buildContinuousSection(state.doc, target);
+  const page = document.getElementById('page');
+  if (!section || !page || continuous !== state) return;
+  const firstEl = page.querySelector<HTMLElement>('section.r-chapter');
+  const anchor = currentSectionElement() ?? firstEl;
+  withScrollAnchor(scroll, anchor, () => {
+    if (firstEl) page.insertBefore(section, firstEl);
+    else page.insertBefore(section, themeStyleElement(page));
+  });
+  state.sections = measureContinuousSections();
+  state.window = windowFromSections(state.sections);
+  if (anchor) scheduleScrollReanchor(scroll, anchor);
+}
+
+async function continuousTrim(state: ContinuousState, scroll: HTMLElement): Promise<void> {
+  const sections = measureContinuousSections();
+  state.sections = sections;
+  if (sections.length === 0) return;
+  const readingY = scroll.scrollTop;
+  const drops = trimPlan({
+    window: state.window,
+    current: state.current,
+    sections,
+    viewportTop: readingY,
+    viewportBottom: readingY + scroll.clientHeight,
+  });
+  if (drops.length === 0) return;
+  const page = document.getElementById('page');
+  if (!page) return;
+  const anchor = currentSectionElement();
+  withScrollAnchor(scroll, anchor, () => {
+    for (const idx of drops) {
+      page.querySelector(`section[data-chapter-idx="${idx}"]`)?.remove();
+    }
+  });
+  state.sections = measureContinuousSections();
+  state.window = windowFromSections(state.sections);
+}
+
+function anchorRoots(): readonly ContinuousSectionRoot[] {
+  const page = document.getElementById('page');
+  if (!page) return [];
+  if (!continuous) return [{ index: -1, el: page }];
+  return continuousSectionElements().map((el) => ({
+    index: Number(el.dataset.chapterIdx),
+    el,
+  }));
+}
+
+function anchorRootForLocator(locator: ReaderLocator): HTMLElement | null {
+  const page = document.getElementById('page');
+  if (!page) return null;
+  if (!continuous) return page;
+  const order = 'positionOrder' in locator ? locator.positionOrder : undefined;
+  if (typeof order === 'number') {
+    return page.querySelector<HTMLElement>(`section[data-chapter-idx="${order}"]`);
+  }
+  return currentSectionElement();
+}
+
+function selectionAnchorRoot(): HTMLElement | null {
+  const page = document.getElementById('page');
+  if (!page) return null;
+  if (!continuous) return page;
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return page;
+  const start = selection.getRangeAt(0).startContainer;
+  const el = start instanceof Element ? start : start.parentElement;
+  const section = el?.closest('section.r-chapter');
+  return section instanceof HTMLElement ? section : page;
 }
 
 /* ==========================================================================
@@ -340,23 +764,23 @@ async function renderChapter(
   clearHighlightRanges();
 
   if (!readerDoc.getCurrentChapterContent) {
-    await renderFixedLayoutPage(readerDoc, contentEl);
+    continuous = null;
+    await renderFixedLayoutPage(readerDoc, contentEl, restoreRatio);
     return;
   }
+
+  if (isContinuousDoc(readerDoc)) {
+    await renderContinuous(readerDoc, preferences, restoreRatio);
+    return;
+  }
+
+  continuous = null;
 
   const htmlContent = await readerDoc.getCurrentChapterContent();
   const resolvedHtml = await resolveImagesInHtml(readerDoc, htmlContent);
   contentEl.innerHTML = sanitizeHtml(resolvedHtml);
 
-  if (readerDoc.applyPreferences) {
-    const existingStyle = contentEl.querySelector('style');
-    if (existingStyle) existingStyle.remove();
-    const styleEl = document.createElement('style');
-    const css = await readerDoc.applyPreferences(preferences);
-    styleEl.textContent = css;
-    // Append (no prepend) para que el tema del lector gane sobre los <style> del EPUB
-    contentEl.append(styleEl);
-  }
+  await installThemeStyle(readerDoc, preferences, contentEl);
 
   await updateChapterInfo(readerDoc);
 
@@ -386,6 +810,7 @@ function revokeFixedPageBlobUrls(): void {
 async function renderFixedLayoutPage(
   readerDoc: ReaderDocument,
   contentEl: HTMLElement,
+  pageScrollRatio?: number,
 ): Promise<void> {
   const doc = readerDoc as unknown as Record<string, unknown>;
   const renderPage = doc.renderPage as
@@ -418,13 +843,16 @@ async function renderFixedLayoutPage(
     fixedPageBlobUrls.push(blobUrl);
     const img = document.createElement('img');
     img.className = 'reader-fixed-image';
-    img.alt = 'Página';
+    img.alt = t('reader.pageAlt');
     img.src = blobUrl;
     contentEl.append(img);
+    await img.decode().catch(() => undefined);
   } else {
-    throw new ReaderError('El formato no soporta renderizado de contenido');
+    throw new ReaderError(t('reader.error.noRender'));
   }
 
+  if (scroll && typeof pageScrollRatio === 'number') applyScrollRatio(scroll, pageScrollRatio);
+  wheelPager.reset();
   await updateChapterInfo(readerDoc);
 }
 
@@ -437,7 +865,7 @@ function applyScrollRatio(scroll: HTMLElement, ratio?: number): void {
 
 /** Las imágenes del EPUB se decodifican tras el render y desplazan el texto: reaplicamos la
  *  posición restaurada cuando el layout asienta, salvo que el usuario ya se haya movido. */
-function scheduleScrollSettle(scroll: HTMLElement, ratio: number): void {
+function scheduleScrollSettleWith(scroll: HTMLElement, apply: () => void): void {
   let interacted = false;
   const stopListening = (): void => {
     scroll.removeEventListener('wheel', markInteraction);
@@ -461,15 +889,130 @@ function scheduleScrollSettle(scroll: HTMLElement, ratio: number): void {
     scrollSettleTimer = null;
     stopListening();
     if (interacted) return;
-    applyScrollRatio(scroll, ratio);
-    refreshProgressFromScroll();
+    apply();
   }, SCROLL_SETTLE_MS);
 }
 
+function scheduleScrollSettle(scroll: HTMLElement, ratio: number): void {
+  scheduleScrollSettleWith(scroll, () => {
+    applyScrollRatio(scroll, ratio);
+    refreshProgressFromScroll();
+  });
+}
+
+/** Posición restaurada en lectura continua: reaplica la posición dentro de la
+ *  sección objetivo cuando el layout de imágenes asienta. */
+function scheduleContinuousSettle(target: number, ratio: number): void {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+  scheduleScrollSettleWith(scroll, () => {
+    if (!continuous) return;
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    applyContinuousScrollPosition(scroll, sections, target, ratio);
+    refreshProgressFromScroll();
+  });
+}
+
 function cancelScrollSettle(): void {
-  if (scrollSettleTimer === null) return;
-  clearTimeout(scrollSettleTimer);
-  scrollSettleTimer = null;
+  if (scrollSettleTimer !== null) {
+    clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = null;
+  }
+  if (reanchorTimer !== null) {
+    clearTimeout(reanchorTimer);
+    reanchorTimer = null;
+  }
+}
+
+interface ReadingAnchor {
+  readonly node: Text;
+  readonly offset: number;
+  readonly top: number;
+}
+
+const READING_ANCHOR_PROBE_PX = 240;
+const READING_ANCHOR_STEP_PX = 12;
+
+let lastReadingAnchor: ReadingAnchor | null = null;
+let readingAnchorFrame = 0;
+let readingPositionQueue: Promise<void> = Promise.resolve();
+
+function textOffsetTop(node: Text, offset: number): number | null {
+  if (node.length === 0) return null;
+  const start = Math.min(Math.max(offset, 0), node.length - 1);
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, start + 1);
+  const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+  return rect.height > 0 || rect.width > 0 ? rect.top : null;
+}
+
+function captureReadingAnchor(scroll: HTMLElement): ReadingAnchor | null {
+  const page = document.getElementById('page');
+  if (!page || !currentReaderDoc?.capabilities.reflowable) return null;
+  const scrollRect = scroll.getBoundingClientRect();
+  const pageRect = page.getBoundingClientRect();
+  const x = Math.min(
+    Math.max(scrollRect.left + scrollRect.width / 2, pageRect.left + 1),
+    pageRect.right - 1,
+  );
+  const limit = Math.min(scrollRect.height, READING_ANCHOR_PROBE_PX);
+  for (let dy = 4; dy < limit; dy += READING_ANCHOR_STEP_PX) {
+    const position = document.caretRangeFromPoint(x, scrollRect.top + dy);
+    const node = position?.startContainer;
+    if (!(node instanceof Text) || !page.contains(node) || !node.textContent?.trim()) continue;
+    const top = textOffsetTop(node, position!.startOffset);
+    if (top === null) continue;
+    return { node, offset: position!.startOffset, top: top - scrollRect.top };
+  }
+  return null;
+}
+
+function restoreReadingAnchor(scroll: HTMLElement, anchor: ReadingAnchor): void {
+  if (!anchor.node.isConnected) return;
+  const top = textOffsetTop(anchor.node, anchor.offset);
+  if (top === null) return;
+  const delta = top - scroll.getBoundingClientRect().top - anchor.top;
+  if (Math.abs(delta) >= 1) scroll.scrollTop += delta;
+}
+
+function rememberReadingAnchor(): void {
+  if (readingAnchorFrame) return;
+  readingAnchorFrame = requestAnimationFrame(() => {
+    readingAnchorFrame = 0;
+    const scroll = document.getElementById('r-scroll');
+    lastReadingAnchor = scroll ? captureReadingAnchor(scroll) : null;
+  });
+}
+
+/** Aplica un cambio de layout (tipografía, márgenes) sin mover el texto que se
+ *  estaba leyendo: la línea del borde superior sigue en el mismo sitio. */
+function keepReadingPosition(change: () => void | Promise<void>): Promise<void> {
+  readingPositionQueue = readingPositionQueue.then(async () => {
+    const scroll = document.getElementById('r-scroll');
+    const anchor = scroll ? captureReadingAnchor(scroll) : null;
+    cancelScrollSettle();
+    try {
+      await change();
+    } finally {
+      if (scroll && anchor) {
+        restoreReadingAnchor(scroll, anchor);
+        lastReadingAnchor = anchor;
+        refreshProgressFromScroll();
+        scheduleContinuousTick();
+        scheduleLocatorRefresh();
+      }
+    }
+  });
+  return readingPositionQueue;
+}
+
+function restoreAfterViewportResize(): void {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll || !lastReadingAnchor) return;
+  restoreReadingAnchor(scroll, lastReadingAnchor);
+  scheduleContinuousTick();
 }
 
 async function updateChapterInfo(readerDoc: ReaderDocument): Promise<void> {
@@ -507,11 +1050,27 @@ async function refreshReaderStyle(
   preferences: ReaderPreferences,
 ): Promise<void> {
   const contentEl = document.getElementById('page');
-  if (!contentEl || !readerDoc.applyPreferences) return;
-  const existingStyle = contentEl.querySelector('style');
-  if (existingStyle) existingStyle.remove();
+  if (!contentEl) return;
+  await installThemeStyle(readerDoc, preferences, contentEl);
+}
+
+const THEME_STYLE_ATTR = 'data-clio-theme';
+
+function themeStyleElement(contentEl: HTMLElement): HTMLStyleElement | null {
+  return contentEl.querySelector<HTMLStyleElement>(`:scope > style[${THEME_STYLE_ATTR}]`);
+}
+
+async function installThemeStyle(
+  readerDoc: ReaderDocument,
+  preferences: ReaderPreferences,
+  contentEl: HTMLElement,
+): Promise<void> {
+  if (!readerDoc.applyPreferences) return;
+  const css = await readerDoc.applyPreferences(preferences);
+  contentEl.querySelectorAll(`:scope > style[${THEME_STYLE_ATTR}]`).forEach((el) => el.remove());
   const styleEl = document.createElement('style');
-  styleEl.textContent = await readerDoc.applyPreferences(preferences);
+  styleEl.setAttribute(THEME_STYLE_ATTR, '');
+  styleEl.textContent = css;
   contentEl.append(styleEl);
 }
 
@@ -522,9 +1081,17 @@ async function refreshReaderStyle(
 let progressBar: ProgressBarController | null = null;
 
 function readScrollRatio(): number {
-  if (!currentReaderDoc?.capabilities.reflowable) return 0;
+  if (!currentReaderDoc) return 0;
+  if (!currentReaderDoc.capabilities.reflowable) return 1;
   const scroll = document.getElementById('r-scroll');
   if (!scroll) return 0;
+  if (continuous) {
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    const readingY = scroll.scrollTop;
+    const box = sections.find((s) => s.index === sectionIndexAt(sections, readingY));
+    if (box) return sectionProgressRatio(box, readingY, scroll.clientHeight);
+  }
   return scrollRatio(scroll.scrollTop, scroll.scrollHeight, scroll.clientHeight);
 }
 
@@ -547,12 +1114,14 @@ function setupProgressBar(readerDoc: ReaderDocument, preferences: ReaderPreferen
   progressBar = createProgressBar({
     elements: { track, fill, label },
     getScrollRatio: readScrollRatio,
-    ...(fixedLayout
-      ? {
-          formatLabel: (pageIndex: number, totalPages: number, percent: number): string =>
-            `Pág. ${pageIndex + 1}/${totalPages} · ${Math.round(percent)}%`,
-        }
-      : {}),
+    formatLabel: (positionIndex: number, positionCount: number, percent: number): string => {
+      const rounded = Math.round(percent);
+      if (positionCount <= 0) return t('reader.progress.percentOnly', { percent: rounded });
+      const current = positionIndex + 1;
+      return fixedLayout
+        ? t('reader.progress.pages', { current, total: positionCount, percent: rounded })
+        : t('reader.progress.chapter', { current, total: positionCount, percent: rounded });
+    },
     onSeek: (idx) => {
       if (readerDoc.goToChapter) {
         void seekChapter(readerDoc, preferences, idx);
@@ -573,17 +1142,36 @@ function setupProgressBar(readerDoc: ReaderDocument, preferences: ReaderPreferen
     () => {
       progressBar?.notify();
       scheduleLocatorRefresh();
+      scheduleContinuousTick();
+      rememberReadingAnchor();
       hideSelectionWidget();
     },
     { passive: true },
   );
 
   if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(() => progressBar?.notify());
+    let viewportWidth = scroll.clientWidth;
+    let viewportHeight = scroll.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (scroll.clientWidth !== viewportWidth || scroll.clientHeight !== viewportHeight) {
+        viewportWidth = scroll.clientWidth;
+        viewportHeight = scroll.clientHeight;
+        restoreAfterViewportResize();
+      }
+      progressBar?.notify();
+    });
     observer.observe(scroll);
     const content = document.getElementById('page');
     if (content) observer.observe(content);
   }
+}
+
+/** Errores de navegación entre capítulos que el usuario ve como "límite". */
+function isRecoverableNavigationError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'EpubNavigationError' || error.name === 'MarkdownNavigationError')
+  );
 }
 
 async function seekChapter(
@@ -597,7 +1185,7 @@ async function seekChapter(
     await syncLocator();
     await updateTocCurrent(readerDoc);
   } catch (error) {
-    if (error instanceof Error && error.name === 'EpubNavigationError') return;
+    if (isRecoverableNavigationError(error)) return;
     throw error;
   }
 }
@@ -606,12 +1194,13 @@ async function seekPage(
   readerDoc: ReaderDocument,
   preferences: ReaderPreferences,
   pageIndex: number,
+  pageScrollRatio?: number,
 ): Promise<void> {
   const goToPage = (readerDoc as unknown as Record<string, unknown>).goToPage as
     ((i: number) => Promise<ReaderLocator>) | undefined;
   if (!goToPage) return;
   await goToPage.call(readerDoc, pageIndex);
-  await renderChapter(readerDoc, preferences);
+  await renderChapter(readerDoc, preferences, pageScrollRatio);
   await syncLocator();
 }
 
@@ -635,12 +1224,24 @@ async function syncLocator(): Promise<void> {
   renderNotesList(currentNotes);
   refreshNoteHighlights();
   refreshHighlightHighlights();
+  refreshBookmarkButton();
 }
 
 /** Añade la posición vertical al locator cuando el formato es reflowable. */
 function composeCurrentLocator(locator: ReaderLocator): ReaderLocator {
-  if (!currentReaderDoc?.capabilities.reflowable) return locator;
-  return withScrollRatio(locator, readScrollRatio());
+  const ratio = readScrollRatio();
+  const scroll = document.getElementById('r-scroll');
+  const positioned = currentReaderDoc?.capabilities.reflowable
+    ? withScrollRatio(locator, ratio)
+    : scroll
+      ? withPageScroll(locator, scroll.scrollTop)
+      : locator;
+  const position = progressBar?.position();
+  if (!position || position.chapterCount <= 0) return positioned;
+  return withProgression(
+    positioned,
+    progressPercent(position.chapterIndex, position.chapterCount, ratio) / 100,
+  );
 }
 
 let locatorRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -656,23 +1257,29 @@ function scheduleLocatorRefresh(): void {
 }
 
 async function refreshLocatorPosition(): Promise<void> {
-  if (!currentReaderDoc?.capabilities.reflowable) return;
+  if (!currentReaderDoc) return;
   currentLocator = JSON.stringify(composeCurrentLocator(await currentReaderDoc.getLocator()));
+  refreshBookmarkButton();
 }
 
 async function navigateChapter(
   readerDoc: ReaderDocument,
   preferences: ReaderPreferences,
   direction: 'next' | 'previous',
+  pageScrollRatio?: number,
 ): Promise<void> {
   try {
     if (direction === 'next') await readerDoc.goNext();
     else await readerDoc.goPrevious();
-    await renderChapter(readerDoc, preferences);
+    await renderChapter(
+      readerDoc,
+      preferences,
+      readerDoc.capabilities.reflowable ? undefined : pageScrollRatio,
+    );
     await syncLocator();
     await updateTocCurrent(readerDoc);
   } catch (error) {
-    if (error instanceof Error && error.name === 'EpubNavigationError') return;
+    if (isRecoverableNavigationError(error)) return;
     if (error instanceof Error && error.name === 'PdfPageOutOfBoundsError') return;
     if (error instanceof Error && error.name === 'CbzPageOutOfBoundsError') return;
     throw error;
@@ -691,26 +1298,8 @@ function setupKeyboardNavigation(): void {
   window.addEventListener('keydown', handleKeyboardNavigation);
 }
 
-type KeyboardDirection = 'up' | 'down' | 'left' | 'right';
-
-function keyboardDirectionForKey(key: string): KeyboardDirection | null {
-  switch (key) {
-    case 'ArrowUp':
-      return 'up';
-    case 'ArrowDown':
-      return 'down';
-    case 'ArrowLeft':
-      return 'left';
-    case 'ArrowRight':
-      return 'right';
-    default:
-      return null;
-  }
-}
-
 function handleKeyboardNavigation(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
 
   const readerDoc = currentReaderDoc;
   if (!readerDoc || keyboardNavBusy) return;
@@ -722,22 +1311,32 @@ function handleKeyboardNavigation(event: KeyboardEvent): void {
   ) {
     return;
   }
+  const onControl =
+    target instanceof HTMLElement &&
+    Boolean(target.closest('button, a[href], [role="button"], summary'));
 
-  const direction = keyboardDirectionForKey(event.key);
-  if (!direction) return;
+  const command = scrollCommandForKey(event.key, event, onControl);
+  if (!command) return;
 
   event.preventDefault();
 
-  if (direction === 'up' || direction === 'down') {
-    const forward = direction === 'down';
-    if (scrollWithinChapter(forward ? 1 : -1) || readerDoc.capabilities.reflowable) return;
-    void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous');
-    return;
+  switch (command.kind) {
+    case 'step': {
+      const forward = command.direction === 'forward';
+      if (scrollWithinChapter(forward ? 1 : -1) || readerDoc.capabilities.reflowable) return;
+      void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous', forward ? 0 : 1);
+      return;
+    }
+    case 'turn': {
+      const rtl = currentPreferences.readingDirection === 'rtl';
+      const forward = command.direction === 'forward' ? !rtl : rtl;
+      void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous');
+      return;
+    }
+    case 'boundary':
+      void runExclusiveNavigation(() => jumpToBoundary(readerDoc, command.edge, command.scope));
+      return;
   }
-
-  const rtl = currentPreferences.readingDirection === 'rtl';
-  const forward = direction === 'right' ? !rtl : rtl;
-  void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous');
 }
 
 function scrollWithinChapter(delta: 1 | -1): boolean {
@@ -752,16 +1351,91 @@ function scrollWithinChapter(delta: 1 | -1): boolean {
   return true;
 }
 
-async function runKeyboardNavigation(
+async function jumpToBoundary(
   readerDoc: ReaderDocument,
-  direction: 'next' | 'previous',
+  edge: 'start' | 'end',
+  scope: 'chapter' | 'book',
 ): Promise<void> {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll) return;
+  if (scope === 'book') {
+    await goToBookBoundary(readerDoc, edge);
+    return;
+  }
+  if (continuous) {
+    const sections = measureContinuousSections();
+    continuous.sections = sections;
+    const target = chapterBoundaryScrollTop(sections, scroll.scrollTop, scroll.clientHeight, edge);
+    if (target !== null) {
+      scroll.scrollTop = target;
+      return;
+    }
+  }
+  scroll.scrollTop = edge === 'start' ? 0 : scroll.scrollHeight - scroll.clientHeight;
+}
+
+async function goToBookBoundary(readerDoc: ReaderDocument, edge: 'start' | 'end'): Promise<void> {
+  const ratio = edge === 'start' ? 0 : 1;
+  if (!readerDoc.capabilities.reflowable && readerDoc.getTotalPages) {
+    const total = await readerDoc.getTotalPages();
+    if (total <= 0) return;
+    await seekPage(readerDoc, currentPreferences, edge === 'start' ? 0 : total - 1, ratio);
+    return;
+  }
+  if (!readerDoc.goToChapter || !readerDoc.getChapterCount) return;
+  const count = await readerDoc.getChapterCount();
+  if (count <= 0) return;
+  await readerDoc.goToChapter(edge === 'start' ? 0 : count - 1);
+  await renderChapter(readerDoc, currentPreferences, ratio);
+  await syncLocator();
+  await updateTocCurrent(readerDoc);
+}
+
+async function runExclusiveNavigation(task: () => Promise<void>): Promise<void> {
   keyboardNavBusy = true;
   try {
-    await navigateChapter(readerDoc, currentPreferences, direction);
+    await task();
   } finally {
     keyboardNavBusy = false;
   }
+}
+
+function runKeyboardNavigation(
+  readerDoc: ReaderDocument,
+  direction: 'next' | 'previous',
+  pageScrollRatio?: number,
+): Promise<void> {
+  return runExclusiveNavigation(() =>
+    navigateChapter(readerDoc, currentPreferences, direction, pageScrollRatio),
+  );
+}
+
+const wheelPager = createWheelPager();
+let wheelPagingReady = false;
+
+/** En PDF/CBZ, un gesto de rueda que empieza en el borde de la página la pasa;
+ *  hacia atrás se abre la página anterior por su final. */
+function setupWheelPaging(): void {
+  const scroll = document.getElementById('r-scroll');
+  if (!scroll || wheelPagingReady) return;
+  wheelPagingReady = true;
+  scroll.addEventListener(
+    'wheel',
+    (event) => {
+      const readerDoc = currentReaderDoc;
+      if (!readerDoc || readerDoc.capabilities.reflowable || event.ctrlKey) return;
+      const maxScroll = scroll.scrollHeight - scroll.clientHeight;
+      const edges = { atStart: scroll.scrollTop <= 1, atEnd: scroll.scrollTop >= maxScroll - 1 };
+      const delta = wheelDeltaPx(event.deltaY, event.deltaMode, scroll.clientHeight);
+      const result = wheelPager.onWheel(delta, edges, event.timeStamp);
+      if (result === null) return;
+      event.preventDefault();
+      if (result === 'swallow' || keyboardNavBusy) return;
+      const forward = result === 'forward';
+      void runKeyboardNavigation(readerDoc, forward ? 'next' : 'previous', forward ? 0 : 1);
+    },
+    { passive: false },
+  );
 }
 
 /* ==========================================================================
@@ -769,6 +1443,7 @@ async function runKeyboardNavigation(
    ========================================================================== */
 
 let currentPanel: string | null = null;
+let lastPanel: { id: string; title: string } | null = null;
 
 function openDrawer(panelId: string, title: string, options?: { scrim?: boolean }): void {
   const scrim = document.getElementById('scrim');
@@ -779,6 +1454,7 @@ function openDrawer(panelId: string, title: string, options?: { scrim?: boolean 
 
   if (drawerTitle) drawerTitle.textContent = title;
   currentPanel = panelId;
+  lastPanel = { id: panelId, title };
 
   document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
   const panel = document.getElementById(`panel-${panelId}`);
@@ -818,14 +1494,151 @@ function setupDrawer(): void {
         return;
       }
       const titles: Record<string, string> = {
-        info: 'Información',
-        toc: 'Índice',
-        search: 'Buscar',
-        notes: 'Notas',
-        settings: 'Ajustes de lectura',
+        info: t('reader.panel.info'),
+        toc: t('reader.panel.toc'),
+        search: t('reader.panel.search'),
+        notes: t('reader.panel.notes'),
+        settings: t('reader.panel.settings'),
       };
       openDrawer(panelId, titles[panelId] ?? panelId);
     });
+  });
+
+  setupDrawerGestures();
+}
+
+interface DrawerDrag {
+  pointerId: number;
+  mode: DragMode;
+  startX: number;
+  startY: number;
+  startTs: number;
+  active: boolean;
+}
+
+let drawerDrag: DrawerDrag | null = null;
+let drawerGesturesBound = false;
+let lastEdgeStealAt = 0;
+
+/** Ancho de layout: window.innerWidth puede ser anómalo en el WebView Android. */
+function layoutWidth(): number {
+  return document.documentElement.clientWidth || window.innerWidth;
+}
+
+function startDrawerDrag(): void {
+  const drawer = document.getElementById('drawer');
+  if (drawer) drawer.style.transition = 'none';
+  hideSelectionWidget();
+}
+
+function applyDrawerDrag(mode: DragMode, dx: number): void {
+  const drawer = document.getElementById('drawer');
+  const scrim = document.getElementById('scrim');
+  if (!drawer) return;
+  const progress = dragProgress(effectiveDelta(dx, mode), layoutWidth());
+  const percent = mode === 'open' ? (1 - progress) * 100 : progress * 100;
+  drawer.style.transform = `translateX(${percent}%)`;
+  if (scrim && scrim.classList.contains('show')) {
+    scrim.style.opacity = String(mode === 'open' ? progress : 1 - progress);
+  }
+}
+
+function endDrawerDrag(mode: DragMode, commit: boolean): void {
+  const drawer = document.getElementById('drawer');
+  const scrim = document.getElementById('scrim');
+  if (drawer) drawer.style.transition = '';
+  if (scrim) scrim.style.opacity = '';
+  if (drawer) drawer.style.transform = '';
+
+  if (mode === 'open' && commit) {
+    openDrawer(lastPanel?.id ?? 'info', lastPanel?.title ?? t('reader.panel.info'));
+  }
+  if (mode === 'close' && commit) {
+    closeDrawer();
+  }
+}
+
+function setupDrawerGestures(): void {
+  const reader = document.getElementById('reader');
+  if (!reader || drawerGesturesBound) return;
+  drawerGesturesBound = true;
+
+  reader.addEventListener('pointerdown', (event) => {
+    if (drawerDrag) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const drawer = document.getElementById('drawer');
+    if (!drawer) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+
+    const target = event.target as HTMLElement | null;
+    const inDrawer = target?.closest('#drawer, #scrim') !== null;
+    const drawerOpen = drawer.classList.contains('show');
+
+    if (drawerOpen) {
+      if (!inDrawer) return;
+      drawerDrag = {
+        pointerId: event.pointerId,
+        mode: 'close',
+        startX: event.clientX,
+        startY: event.clientY,
+        startTs: performance.now(),
+        active: false,
+      };
+      return;
+    }
+    if (inDrawer) return;
+    if (!isInEdgeZone(event.clientX, layoutWidth())) return;
+    drawerDrag = {
+      pointerId: event.pointerId,
+      mode: 'open',
+      startX: event.clientX,
+      startY: event.clientY,
+      startTs: performance.now(),
+      active: false,
+    };
+  });
+
+  reader.addEventListener('pointermove', (event) => {
+    if (!drawerDrag || event.pointerId !== drawerDrag.pointerId) return;
+    const decision = classifyMove(
+      drawerDrag.startX,
+      drawerDrag.startY,
+      event.clientX,
+      event.clientY,
+    );
+    if (decision === 'undecided') return;
+    if (decision === 'vertical') {
+      drawerDrag = null;
+      return;
+    }
+    if (!drawerDrag.active) {
+      drawerDrag.active = true;
+      startDrawerDrag();
+    }
+    applyDrawerDrag(drawerDrag.mode, event.clientX - drawerDrag.startX);
+  });
+
+  const finish = (event: PointerEvent): void => {
+    if (!drawerDrag || event.pointerId !== drawerDrag.pointerId) return;
+    const drag = drawerDrag;
+    drawerDrag = null;
+    if (!drag.active) return;
+    const dx = event.clientX - drag.startX;
+    const elapsed = Math.max(1, performance.now() - drag.startTs);
+    const effective = effectiveDelta(dx, drag.mode);
+    const progress = dragProgress(effective, layoutWidth());
+    const velocity = gestureVelocity(effective, elapsed);
+    endDrawerDrag(drag.mode, shouldCommit(progress, velocity));
+  };
+
+  document.addEventListener('pointerup', finish);
+  document.addEventListener('pointercancel', (event) => {
+    if (!drawerDrag || event.pointerId !== drawerDrag.pointerId) return;
+    const drag = drawerDrag;
+    drawerDrag = null;
+    if (drag.mode === 'open') lastEdgeStealAt = performance.now();
+    if (drag.active) endDrawerDrag(drag.mode, false);
   });
 }
 
@@ -913,10 +1726,7 @@ function setupSettings(): void {
     btn.addEventListener('click', () => {
       const fontFamily = (btn as HTMLElement).dataset.f === 'serif' ? 'serif' : 'sans';
       currentPreferences = { ...currentPreferences, fontFamily };
-      applySettingsToDom();
-      if (currentReaderDoc) {
-        void refreshReaderStyle(currentReaderDoc, currentPreferences);
-      }
+      applyLayoutPreferences({ refreshStyle: true });
       sendPreferencesToHost();
     });
   });
@@ -928,7 +1738,7 @@ function setupSettings(): void {
         ...currentPreferences,
         fontScale: stepFontScale(currentPreferences.fontScale, -1),
       };
-      applySettingsToDom();
+      applyLayoutPreferences({ refreshStyle: false });
       sendPreferencesToHost();
     });
   }
@@ -938,7 +1748,7 @@ function setupSettings(): void {
         ...currentPreferences,
         fontScale: stepFontScale(currentPreferences.fontScale, 1),
       };
-      applySettingsToDom();
+      applyLayoutPreferences({ refreshStyle: false });
       sendPreferencesToHost();
     });
   }
@@ -948,7 +1758,7 @@ function setupSettings(): void {
     btn.addEventListener('click', () => {
       const lineHeight = parseFloat((btn as HTMLElement).dataset.lh ?? '1.75');
       currentPreferences = { ...currentPreferences, lineHeight };
-      applySettingsToDom();
+      applyLayoutPreferences({ refreshStyle: false });
       sendPreferencesToHost();
     });
   });
@@ -959,10 +1769,7 @@ function setupSettings(): void {
     const applyMargin = (persist: boolean) => {
       const margin = marginToPx(Number(marginInput.value));
       currentPreferences = { ...currentPreferences, margin };
-      applySettingsToDom();
-      if (currentReaderDoc) {
-        void refreshReaderStyle(currentReaderDoc, currentPreferences);
-      }
+      applyLayoutPreferences({ refreshStyle: true });
       if (persist) sendPreferencesToHost();
     };
 
@@ -971,6 +1778,15 @@ function setupSettings(): void {
   }
 
   applySettingsToDom();
+}
+
+function applyLayoutPreferences(options: { readonly refreshStyle: boolean }): void {
+  void keepReadingPosition(async () => {
+    applySettingsToDom();
+    if (options.refreshStyle && currentReaderDoc) {
+      await refreshReaderStyle(currentReaderDoc, currentPreferences);
+    }
+  });
 }
 
 /* ==========================================================================
@@ -1002,8 +1818,7 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
   const getTocFn = (doc.getToc ?? doc.getTOC) as (() => Promise<TocTree>) | undefined;
   if (!getTocFn) {
     console.log('[renderTOC] getTocFn undefined — mostrando "No hay índice disponible."');
-    tocPanel.innerHTML =
-      '<p style="color:var(--chrome-fg-lo);font-size:14px">No hay índice disponible.</p>';
+    tocPanel.innerHTML = `<p style="color:var(--chrome-fg-lo);font-size:14px">${t('reader.toc.empty')}</p>`;
     return;
   }
   const getToc = (): Promise<TocTree> => getTocFn.call(doc);
@@ -1018,8 +1833,7 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
           : ` (epub sin nav/ncx → spine fallback)`),
     );
     if (!toc || toc.length === 0) {
-      tocPanel.innerHTML =
-        '<p style="color:var(--chrome-fg-lo);font-size:14px">No hay índice disponible.</p>';
+      tocPanel.innerHTML = `<p style="color:var(--chrome-fg-lo);font-size:14px">${t('reader.toc.empty')}</p>`;
       return;
     }
 
@@ -1072,7 +1886,7 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
           closeDrawer();
         } catch (error) {
           console.error('[reader-entry] navegación por índice falló:', error);
-          showToast('No se pudo abrir ese capítulo');
+          showToast(t('reader.toc.openFailed'));
         }
       });
     });
@@ -1080,7 +1894,7 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
     console.error('[reader-entry] renderTOC falló:', error);
     const message = error instanceof Error ? error.message : String(error);
     tocPanel.innerHTML =
-      `<p style="color:var(--chrome-fg-lo);font-size:14px">Error al cargar el índice.</p>` +
+      `<p style="color:var(--chrome-fg-lo);font-size:14px">${t('reader.toc.loadError')}</p>` +
       `<p style="color:var(--chrome-fg-lo);font-size:12px;opacity:0.7">${escapeHtml(message)}</p>`;
   }
 }
@@ -1142,15 +1956,74 @@ function showToast(message: string): void {
    Bookmark
    ========================================================================== */
 
+function makeQueueKey(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function parseCurrentLocator(): ReaderLocator | null {
+  return parseLocator(currentLocator);
+}
+
+function findBookmarkAtCurrentPosition(): ReaderBookmarkView | null {
+  const current = parseCurrentLocator();
+  if (!current) return null;
+  return (
+    currentBookmarks.find((b) => {
+      const loc = parseLocator(b.locator);
+      if (!loc) return false;
+      return locatorsEqual(loc, current) || isSameDocumentPosition(loc, current);
+    }) ?? null
+  );
+}
+
+function refreshBookmarkButton(): void {
+  const markBtn = document.getElementById('r-mark');
+  if (!markBtn) return;
+  markBtn.classList.toggle('on', findBookmarkAtCurrentPosition() !== null);
+}
+
+function enqueueBookmark(payload: { locator: string; label?: string }): void {
+  const queue = window.__pendingBookmarks ?? [];
+  if (!window.__pendingBookmarks) window.__pendingBookmarks = queue;
+  queue.push({
+    key: makeQueueKey(),
+    locator: payload.locator,
+    ...(payload.label !== undefined ? { label: payload.label } : {}),
+  });
+}
+
+function enqueueBookmarkDelete(bookmarkId: string): void {
+  const queue = window.__pendingBookmarkDeletes ?? [];
+  if (!window.__pendingBookmarkDeletes) window.__pendingBookmarkDeletes = queue;
+  if (!queue.includes(bookmarkId)) queue.push(bookmarkId);
+}
+
 function setupBookmark(): void {
   const markBtn = document.getElementById('r-mark');
-  if (markBtn) {
-    markBtn.addEventListener('click', () => {
-      markBtn.classList.toggle('on');
-      const isOn = markBtn.classList.contains('on');
-      showToast(isOn ? 'Marcador añadido' : 'Marcador eliminado');
-    });
-  }
+  if (!markBtn) return;
+
+  markBtn.addEventListener('click', () => {
+    const existing = findBookmarkAtCurrentPosition();
+    if (existing) {
+      enqueueBookmarkDelete(existing.id);
+      currentBookmarks = currentBookmarks.filter((b) => b.id !== existing.id);
+      markBtn.classList.remove('on');
+      showToast(t('reader.bookmark.removed'));
+      return;
+    }
+    if (!currentLocator) return;
+    enqueueBookmark({ locator: currentLocator });
+    const optimistic: ReaderBookmarkView = {
+      id: `local-${makeQueueKey()}`,
+      locator: currentLocator,
+      createdAt: Date.now(),
+    };
+    currentBookmarks = [...currentBookmarks, optimistic];
+    markBtn.classList.add('on');
+    showToast(t('reader.bookmark.added'));
+  });
+
+  refreshBookmarkButton();
 }
 
 /* ==========================================================================
@@ -1158,6 +2031,245 @@ function setupBookmark(): void {
    ========================================================================== */
 
 const CLOSE_SENTINEL = '__clio_back__';
+
+const SEARCH_MAX_RESULTS = 200;
+const SEARCH_DEBOUNCE_MS = 250;
+
+interface SearchHit {
+  readonly chapter: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+let searchReady = false;
+let searchToken = 0;
+let searchHits: SearchHit[] = [];
+const searchTextCache = new WeakMap<ReaderDocument, Map<number, string>>();
+
+async function chapterSearchText(doc: ReaderDocument, idx: number): Promise<string> {
+  let cache = searchTextCache.get(doc);
+  if (!cache) {
+    cache = new Map();
+    searchTextCache.set(doc, cache);
+  }
+  const cached = cache.get(idx);
+  if (cached !== undefined) return cached;
+  const raw = doc.getChapterContentAt ? await doc.getChapterContentAt(idx) : '';
+  const inert = document.implementation.createHTMLDocument('');
+  inert.body.innerHTML = sanitizeHtml(raw);
+  const text = getPlainText(inert.body);
+  cache.set(idx, text);
+  return text;
+}
+
+function renderSearchStatus(results: HTMLElement, message: string): void {
+  results.innerHTML = `<p class="sres-status">${escapeHtml(message)}</p>`;
+}
+
+function renderSearchResults(
+  results: HTMLElement,
+  items: readonly { readonly chapter: number; readonly snippet: string }[],
+): void {
+  const summary =
+    items.length >= SEARCH_MAX_RESULTS
+      ? t('reader.search.limit', { count: SEARCH_MAX_RESULTS })
+      : tp('reader.search.results', items.length);
+  const rows = items
+    .map(
+      (item, i) =>
+        `<button type="button" class="sres" data-hit="${i}">` +
+        `<div class="loc">${escapeHtml(t('reader.chapterShort', { n: item.chapter + 1 }))}</div>` +
+        `<div class="snip">${item.snippet}</div></button>`,
+    )
+    .join('');
+  results.innerHTML = `<p class="sres-status">${escapeHtml(summary)}</p>${rows}`;
+}
+
+async function runSearch(query: string): Promise<void> {
+  const results = document.getElementById('doc-results');
+  const doc = currentReaderDoc;
+  if (!results || !doc) return;
+  const token = ++searchToken;
+  searchHits = [];
+  paintSearchHighlight(null);
+
+  if (!isSearchableQuery(query)) {
+    results.innerHTML = '';
+    return;
+  }
+  if (!isContinuousDoc(doc) || !doc.getChapterCount) {
+    renderSearchStatus(results, t('reader.search.unsupported'));
+    return;
+  }
+
+  renderSearchStatus(results, t('reader.search.searching'));
+  try {
+    const count = await doc.getChapterCount();
+    const hits: SearchHit[] = [];
+    const items: { chapter: number; snippet: string }[] = [];
+    for (let idx = 0; idx < count && hits.length < SEARCH_MAX_RESULTS; idx++) {
+      const text = await chapterSearchText(doc, idx);
+      if (token !== searchToken) return;
+      const matches = findTextMatches(text, query, {
+        maxMatches: SEARCH_MAX_RESULTS - hits.length,
+      });
+      for (const match of matches) {
+        hits.push({ chapter: idx, start: match.start, end: match.end });
+        items.push({
+          chapter: idx,
+          snippet:
+            `…${escapeHtml(match.before)}<mark>${escapeHtml(match.match)}</mark>` +
+            `${escapeHtml(match.after)}…`,
+        });
+      }
+    }
+    if (token !== searchToken) return;
+    searchHits = hits;
+    if (hits.length === 0) {
+      renderSearchStatus(results, t('reader.search.noResults'));
+      return;
+    }
+    renderSearchResults(results, items);
+  } catch (error) {
+    if (token !== searchToken) return;
+    console.error('[reader-entry] búsqueda falló:', error);
+    renderSearchStatus(results, t('reader.search.failed'));
+  }
+}
+
+async function openSearchHit(hit: SearchHit | undefined): Promise<void> {
+  const doc = currentReaderDoc;
+  if (!hit || !doc?.goToChapter) return;
+  try {
+    await doc.goToChapter(hit.chapter);
+    await renderChapter(doc, currentPreferences);
+    const root = currentSectionElement() ?? document.getElementById('page');
+    const range = root ? indexChapterText(root).rangeForOffsets(hit.start, hit.end) : null;
+    paintSearchHighlight(range);
+    range?.startContainer.parentElement?.scrollIntoView({ block: 'center' });
+    await syncLocator();
+    await updateTocCurrent(doc);
+    closeDrawer();
+  } catch (error) {
+    console.error('[reader-entry] no se pudo abrir el resultado:', error);
+    showToast(t('reader.toc.openFailed'));
+  }
+}
+
+function resetSearch(): void {
+  searchToken++;
+  searchHits = [];
+  paintSearchHighlight(null);
+  const input = document.getElementById('doc-search') as HTMLInputElement | null;
+  const results = document.getElementById('doc-results');
+  if (input) input.value = '';
+  if (results) results.innerHTML = '';
+}
+
+function setupSearch(): void {
+  resetSearch();
+  if (searchReady) return;
+  const input = document.getElementById('doc-search') as HTMLInputElement | null;
+  const results = document.getElementById('doc-results');
+  if (!input || !results) return;
+  searchReady = true;
+
+  let debounce: ReturnType<typeof setTimeout> | null = null;
+  const schedule = (delay: number): void => {
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(() => void runSearch(input.value), delay);
+  };
+  input.addEventListener('input', () => schedule(SEARCH_DEBOUNCE_MS));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') schedule(0);
+  });
+  results.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const row = target.closest<HTMLElement>('.sres');
+    if (!row) return;
+    void openSearchHit(searchHits[Number(row.dataset.hit)]);
+  });
+}
+
+function setToolbarText(id: string, value: string): void {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.removeAttribute('data-i18n');
+  el.textContent = value;
+}
+
+let linkNavigationReady = false;
+
+function findFragmentTarget(fragment: string, scope: ParentNode): HTMLElement | null {
+  const selector = `[id="${CSS.escape(fragment)}"], a[name="${CSS.escape(fragment)}"]`;
+  return scope.querySelector<HTMLElement>(selector);
+}
+
+function scrollToFragment(fragment: string, scope?: Element | null): boolean {
+  const page = document.getElementById('page');
+  if (!page) return false;
+  const target =
+    (scope ? findFragmentTarget(fragment, scope) : null) ?? findFragmentTarget(fragment, page);
+  if (!target) return false;
+  target.scrollIntoView({ block: 'start' });
+  return true;
+}
+
+async function followInternalLink(href: string, fragment?: string): Promise<void> {
+  const readerDoc = currentReaderDoc;
+  if (!readerDoc?.goToTocHref) return;
+  try {
+    await readerDoc.goToTocHref(href);
+    await renderChapter(readerDoc, currentPreferences);
+    if (fragment) scrollToFragment(fragment, currentSectionElement());
+    await syncLocator();
+    await updateTocCurrent(readerDoc);
+  } catch (error) {
+    console.warn('[reader-entry] enlace interno no resuelto:', href, error);
+    showToast(t('reader.link.notFound'));
+  }
+}
+
+async function followFragmentLink(fragment: string, anchor: Element): Promise<void> {
+  if (scrollToFragment(fragment, anchor.closest('section.r-chapter'))) return;
+  const readerDoc = currentReaderDoc;
+  if (readerDoc?.format === 'md') {
+    await followInternalLink(`#${fragment}`);
+    return;
+  }
+  showToast(t('reader.link.notFound'));
+}
+
+function handleContentLinkClick(event: MouseEvent): void {
+  if (event.button !== 0 || event.defaultPrevented) return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const anchor = target.closest('a[href]');
+  if (!anchor || !anchor.closest('#page')) return;
+  event.preventDefault();
+
+  const link = classifyReaderLink(anchor.getAttribute('href'));
+  switch (link.kind) {
+    case 'external':
+      console.log(`${OPEN_URL_SENTINEL}${link.url}`);
+      return;
+    case 'fragment':
+      void followFragmentLink(link.fragment, anchor);
+      return;
+    case 'internal':
+      void followInternalLink(link.href, link.fragment);
+      return;
+    case 'ignore':
+      return;
+  }
+}
+
+function setupLinkNavigation(): void {
+  if (linkNavigationReady) return;
+  linkNavigationReady = true;
+  document.addEventListener('click', handleContentLinkClick, true);
+}
 
 function setupBack(): void {
   const backBtn = document.getElementById('r-back');
@@ -1167,6 +2279,32 @@ function setupBack(): void {
     });
   }
 }
+
+/**
+ * Decide qué hace el back del sistema Android. RN (BackHandler) consume el
+ * evento y llama aquí vía injectJavaScript para no perder el estado de la
+ * activity.
+ */
+function handleSystemBack(): void {
+  const drawer = document.getElementById('drawer');
+  const action = resolveBackAction({
+    drawerOpen: drawer?.classList.contains('show') ?? false,
+    edgeStealAt: lastEdgeStealAt,
+    now: performance.now(),
+  });
+  lastEdgeStealAt = 0;
+  if (action === 'close-drawer') {
+    closeDrawer();
+    return;
+  }
+  if (action === 'open-drawer') {
+    openDrawer(lastPanel?.id ?? 'info', lastPanel?.title ?? t('reader.panel.info'));
+    return;
+  }
+  console.log(CLOSE_SENTINEL);
+}
+
+window.__clioHandleBack = handleSystemBack;
 
 /* ==========================================================================
    Carga de documento
@@ -1203,12 +2341,14 @@ let currentReaderDoc: ReaderDocument | null = null;
 let currentPreferences: ReaderPreferences = DEFAULT_PREFERENCES;
 let currentNotes: readonly ReaderNoteView[] = [];
 let currentHighlights: readonly ReaderHighlightView[] = [];
+let currentBookmarks: readonly ReaderBookmarkView[] = [];
 let currentLocator: string = '';
 let editingNoteId: string | null = null;
 let activeNoteId: string | null = null;
 let lastInitData: HostInitData | null = null;
 
 interface HostInitData {
+  readonly locale?: string;
   readonly preferences: ReaderPreferences;
   readonly fileDataB64: string;
   readonly metadata: {
@@ -1221,6 +2361,7 @@ interface HostInitData {
   };
   readonly notes: readonly ReaderNoteView[];
   readonly highlights: readonly ReaderHighlightView[];
+  readonly bookmarks?: readonly ReaderBookmarkView[];
 }
 
 interface ReaderNoteView {
@@ -1229,6 +2370,7 @@ interface ReaderNoteView {
   readonly createdAt: number;
   readonly locator: string;
   readonly selectedText?: string;
+  readonly scope?: 'book';
 }
 
 interface ReaderHighlightView {
@@ -1238,11 +2380,19 @@ interface ReaderHighlightView {
   readonly selectedText?: string;
 }
 
+interface ReaderBookmarkView {
+  readonly id: string;
+  readonly locator: string;
+  readonly label?: string;
+  readonly createdAt?: number;
+}
+
 interface PendingNoteItem {
   readonly key: string;
   readonly body: string;
   readonly locator: string;
   readonly selectedText?: string;
+  readonly scope?: 'book';
 }
 
 interface PendingNoteUpdateItem {
@@ -1258,6 +2408,12 @@ interface PendingHighlightItem {
   readonly selectedText?: string;
 }
 
+interface PendingBookmarkItem {
+  readonly key: string;
+  readonly locator: string;
+  readonly label?: string;
+}
+
 declare global {
   interface Window {
     __pendingNotes?: PendingNoteItem[];
@@ -1265,16 +2421,22 @@ declare global {
     __pendingNoteDelete?: string | null;
     __pendingHighlights?: PendingHighlightItem[];
     __pendingHighlightDeletes?: string[];
+    __pendingBookmarks?: PendingBookmarkItem[];
+    __pendingBookmarkDeletes?: string[];
     __updateNotes?: (notes: readonly ReaderNoteView[]) => void;
     __updateHighlights?: (highlights: readonly ReaderHighlightView[]) => void;
+    __updateBookmarks?: (bookmarks: readonly ReaderBookmarkView[]) => void;
     __noteSaved?: () => void;
     __noteError?: (message: string) => void;
     __highlightSaved?: () => void;
     __highlightError?: (message: string) => void;
+    __bookmarkSaved?: () => void;
+    __bookmarkError?: (message: string) => void;
     __goToChapter?: (idx: number, restoreRatio?: number, locatorJson?: string) => Promise<void>;
-    __goToPage?: (page: number) => Promise<void>;
+    __goToPage?: (page: number, scrollY?: number | null) => Promise<void>;
     __getCurrentLocator?: () => string | undefined;
     __updateRank?: (rank: number) => void;
+    __clioHandleBack?: () => void;
   }
 }
 
@@ -1316,16 +2478,16 @@ function renderInfoPanel(metadata: {
     <div class="info-content">
       ${
         metadata.coverImage
-          ? `<img src="${metadata.coverImage}" class="info-cover" alt="Portada" />`
+          ? `<img src="${escapeHtml(metadata.coverImage)}" class="info-cover" alt="${t('reader.info.cover')}" />`
           : `<div class="info-cover-placeholder" style="background:linear-gradient(150deg,${pc1},${pc2})">
-            <div class="info-cover-author">${authorLast}</div>
-            <div class="info-cover-title">${metadata.title}</div>
+            <div class="info-cover-author">${escapeHtml(authorLast)}</div>
+            <div class="info-cover-title">${escapeHtml(metadata.title)}</div>
             <div class="info-cover-glyph">${glyph}</div>
           </div>`
       }
-      <h3 class="info-title">${metadata.title}</h3>
-      ${metadata.author ? `<p class="info-author">${metadata.author}</p>` : ''}
-      <p class="info-format">Formato: ${metadata.format.toUpperCase()}</p>
+      <h3 class="info-title">${escapeHtml(metadata.title)}</h3>
+      ${metadata.author ? `<p class="info-author">${escapeHtml(metadata.author)}</p>` : ''}
+      <p class="info-format">${t('reader.info.format', { format: metadata.format.toUpperCase() })}</p>
       <div class="info-rating">
         <svg width="0" height="0" style="position:absolute">
           <defs>
@@ -1335,13 +2497,13 @@ function renderInfoPanel(metadata: {
             </linearGradient>
           </defs>
         </svg>
-        <div class="info-stars" role="radiogroup" aria-label="Rating del libro" data-rank="${rankValue}">
+        <div class="info-stars" role="radiogroup" aria-label="${t('reader.info.ratingAria')}" data-rank="${rankValue}">
           ${[1, 2, 3, 4, 5]
             .map((s) => {
               const isHalf = rankValue >= s - 0.5 && rankValue < s;
               const isFull = rankValue >= s;
               const fillClass = isFull ? 'star-full' : isHalf ? 'star-half' : 'star-empty';
-              return `<span class="star-btn ${fillClass}" data-star="${s}" role="radio" aria-checked="${isFull || isHalf}" aria-label="${s} estrella${s > 1 ? 's' : ''}">
+              return `<span class="star-btn ${fillClass}" data-star="${s}" role="radio" aria-checked="${isFull || isHalf}" aria-label="${tp('reader.info.star', s, { count: s })}">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="${isFull ? 'var(--gold)' : isHalf ? `url(#${gradId})` : 'var(--line)'}" stroke="none">
                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
               </svg>
@@ -1428,19 +2590,51 @@ function anchorStartOf(locator: ReaderLocator): number {
     : Number.MAX_SAFE_INTEGER;
 }
 
+const NOTE_ACTION_ICONS = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  delete:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+} as const;
+
+function noteActionsHtml(n: ReaderNoteView): string {
+  return `
+      <div class="note-actions">
+        <button class="note-edit" data-note-id="${n.id}" data-note-body="${escapeHtml(n.body)}" title="${t('reader.note.edit')}" aria-label="${t('reader.note.edit')}">${NOTE_ACTION_ICONS.edit}</button>
+        <button class="note-delete" data-note-id="${n.id}" title="${t('reader.note.delete')}" aria-label="${t('reader.note.delete')}">${NOTE_ACTION_ICONS.delete}</button>
+      </div>`;
+}
+
+function generalNotesHtml(notes: readonly ReaderNoteView[]): string {
+  const general = notes.filter((n) => n.scope === 'book');
+  if (general.length === 0) return '';
+  const cards = [...general]
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map(
+      (n) => `
+    <div class="note general${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}" data-note-scope="book">
+      <div class="ntx">${escapeHtml(n.body)}</div>${noteActionsHtml(n)}
+    </div>`,
+    )
+    .join('');
+  return `<h3 class="notes-section-title">${t('reader.notes.general')}</h3>${cards}<h3 class="notes-section-title">${t('reader.notes.here')}</h3>`;
+}
+
 function renderNotesList(notes: readonly ReaderNoteView[]): void {
   const list = document.getElementById('notes-list');
   if (!list) return;
 
+  const generalHtml = generalNotesHtml(notes);
   // El locator lleva la posición vertical, así que comparamos por documento (capítulo).
   const activeLocator = parseLocator(currentLocator);
   if (!activeLocator) {
-    list.innerHTML = '<p class="notes-empty">No hay notas ni resaltados en esta página.</p>';
+    list.innerHTML = `${generalHtml}<p class="notes-empty">${t('reader.notes.empty')}</p>`;
+    bindNotesListActions(list);
     return;
   }
 
   const entries: NotesDrawerEntry[] = [];
   for (const note of notes) {
+    if (note.scope === 'book') continue;
     const noteLocator = parseLocator(note.locator);
     if (noteLocator && isSameDocumentPosition(noteLocator, activeLocator)) {
       entries.push({ kind: 'note', note, anchorStart: anchorStartOf(noteLocator) });
@@ -1459,50 +2653,58 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
   entries.sort((a, b) => a.anchorStart - b.anchorStart);
 
   if (entries.length === 0) {
-    list.innerHTML = '<p class="notes-empty">No hay notas ni resaltados en esta página.</p>';
+    list.innerHTML = `${generalHtml}<p class="notes-empty">${t('reader.notes.empty')}</p>`;
+    bindNotesListActions(list);
     return;
   }
 
-  list.innerHTML = entries
-    .map((entry) => {
-      if (entry.kind === 'note') {
-        const n = entry.note;
-        return `
+  list.innerHTML =
+    generalHtml +
+    entries
+      .map((entry) => {
+        if (entry.kind === 'note') {
+          const n = entry.note;
+          return `
     <div class="note${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}">
       ${n.selectedText ? `<div class="nquote">“${escapeHtml(n.selectedText)}”</div>` : ''}
-      <div class="ntx">${escapeHtml(n.body)}</div>
-      <div class="note-actions">
-        <button class="note-edit" data-note-id="${n.id}" data-note-body="${escapeHtml(n.body)}" title="Editar nota">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-        </button>
-        <button class="note-delete" data-note-id="${n.id}" title="Eliminar nota">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
+      <div class="ntx">${escapeHtml(n.body)}</div>${noteActionsHtml(n)}
     </div>
   `;
-      }
-      const h = entry.highlight;
-      return `
+        }
+        const h = entry.highlight;
+        return `
     <div class="note hl" data-hl-id="${h.id}" style="--hl-color:${h.color}">
       <div class="hl-label">
-        <span class="hl-swatch" style="background:${h.color}"></span>Resaltado
+        <span class="hl-swatch" style="background:${h.color}"></span>${t('reader.highlight.label')}
       </div>
       ${h.selectedText ? `<div class="nquote">“${escapeHtml(h.selectedText)}”</div>` : ''}
       <div class="note-actions">
-        <button class="hl-delete" data-hl-id="${h.id}" title="Eliminar resaltado">
+        <button class="hl-delete" data-hl-id="${h.id}" title="${t('reader.highlight.delete')}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
     </div>
   `;
-    })
-    .join('');
+      })
+      .join('');
+  bindNotesListActions(list);
+}
 
+/** Entra o sale del modo edición del panel de notas. */
+function setEditingNote(noteId: string | null): void {
+  editingNoteId = noteId;
+  const saveBtn = document.getElementById('note-save');
+  if (saveBtn) saveBtn.textContent = t(noteId ? 'reader.update' : 'reader.saveNote');
+  const generalBtn = document.getElementById('note-save-general');
+  if (generalBtn) generalBtn.hidden = noteId !== null;
+}
+
+function bindNotesListActions(list: HTMLElement): void {
   list.querySelectorAll('.note').forEach((card) => {
     card.addEventListener('click', (event) => {
       const target = event.target as HTMLElement;
       if (target.closest('.note-actions')) return;
+      if ((card as HTMLElement).dataset.noteScope === 'book') return;
       const noteId = (card as HTMLElement).dataset.noteId;
       const highlightId = (card as HTMLElement).dataset.hlId;
       if (noteId) void jumpToNote(noteId);
@@ -1513,9 +2715,7 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
   list.querySelectorAll('.note-delete').forEach((btn) => {
     btn.addEventListener('click', () => {
       const noteId = (btn as HTMLElement).dataset.noteId;
-      if (noteId) {
-        window.__pendingNoteDelete = noteId;
-      }
+      if (noteId) deleteNoteFromDrawer(noteId);
     });
   });
 
@@ -1524,13 +2724,13 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
       const noteId = (btn as HTMLElement).dataset.noteId;
       const noteBody = (btn as HTMLElement).dataset.noteBody ?? '';
       if (noteId) {
-        editingNoteId = noteId;
         resetPendingSelection();
+        setEditingNote(noteId);
         const input = document.getElementById('note-input') as HTMLTextAreaElement | null;
-        const saveBtn = document.getElementById('note-save');
         if (input) input.value = noteBody;
-        if (saveBtn) saveBtn.textContent = 'Actualizar';
-        void jumpToNote(noteId);
+        const isGeneral = currentNotes.some((n) => n.id === noteId && n.scope === 'book');
+        if (isGeneral) input?.focus();
+        else void jumpToNote(noteId);
       }
     });
   });
@@ -1567,31 +2767,35 @@ function scrollToAnchorRange(range: Range, recovered: boolean, kind: 'nota' | 'r
   paintActiveNoteHighlight(range);
   if (recovered) {
     showToast(
-      kind === 'nota'
-        ? 'Nota reubicada: el texto se movió'
-        : 'Resaltado reubicado: el texto se movió',
+      kind === 'nota' ? t('reader.anchor.noteRelocated') : t('reader.anchor.highlightRelocated'),
     );
   } else {
-    showToast(kind === 'nota' ? 'Nota localizada' : 'Resaltado localizado');
+    showToast(kind === 'nota' ? t('reader.anchor.noteFound') : t('reader.anchor.highlightFound'));
   }
 }
 
-/** Lleva la vista al texto anclado en el locator, si el capítulo ya está cargado. */
+/** Lleva la vista al texto anclado en el locator, si su capítulo ya está cargado. */
 function revealLocator(
   locator: ReaderLocator,
   selectedText?: string,
   kind: 'nota' | 'resaltado' = 'nota',
 ): void {
-  const content = document.getElementById('page');
-  if (!content || !hasTextAnchor(locator)) return;
+  if (!document.getElementById('page') || !hasTextAnchor(locator)) return;
 
-  const found = resolveAnchorRange(indexChapterText(content), locator, selectedText);
+  const root = anchorRootForLocator(locator);
+  if (!root) {
+    paintActiveNoteHighlight(null);
+    showToast(
+      kind === 'nota' ? t('reader.anchor.noteMissing') : t('reader.anchor.highlightMissing'),
+    );
+    return;
+  }
+
+  const found = resolveAnchorRange(indexChapterText(root), locator, selectedText);
   if (!found) {
     paintActiveNoteHighlight(null);
     showToast(
-      kind === 'nota'
-        ? 'No se encontró el texto de la nota'
-        : 'No se encontró el texto del resaltado',
+      kind === 'nota' ? t('reader.anchor.noteMissing') : t('reader.anchor.highlightMissing'),
     );
     return;
   }
@@ -1621,7 +2825,7 @@ async function jumpToNote(noteId: string): Promise<void> {
       renderNotesList(currentNotes);
       return;
     } catch (error) {
-      if (error instanceof Error && error.name === 'EpubNavigationError') return;
+      if (isRecoverableNavigationError(error)) return;
       throw error;
     }
   }
@@ -1638,7 +2842,7 @@ async function jumpToNote(noteId: string): Promise<void> {
     }
   }
 
-  showToast('La nota está en otro capítulo no disponible');
+  showToast(t('reader.note.otherChapter'));
 }
 
 async function jumpToHighlight(highlightId: string): Promise<void> {
@@ -1663,12 +2867,19 @@ async function jumpToHighlight(highlightId: string): Promise<void> {
       renderNotesList(currentNotes);
       return;
     } catch (error) {
-      if (error instanceof Error && error.name === 'EpubNavigationError') return;
+      if (isRecoverableNavigationError(error)) return;
       throw error;
     }
   }
 
-  showToast('El resaltado está en otro capítulo no disponible');
+  showToast(t('reader.highlight.otherChapter'));
+}
+
+function deleteNoteFromDrawer(noteId: string): void {
+  window.__pendingNoteDelete = noteId;
+  currentNotes = currentNotes.filter((n) => n.id !== noteId);
+  renderNotesList(currentNotes);
+  showToast(t('reader.note.deleteQueued'));
 }
 
 function deleteHighlightFromDrawer(highlightId: string): void {
@@ -1676,53 +2887,61 @@ function deleteHighlightFromDrawer(highlightId: string): void {
   currentHighlights = currentHighlights.filter((h) => h.id !== highlightId);
   refreshHighlightHighlights();
   renderNotesList(currentNotes);
-  showToast('Resaltado en cola para eliminar');
+  showToast(t('reader.highlight.queuedDelete'));
 }
 
-/** Resalta en el capítulo todas las notas ancladas a texto de esta página. */
+/** Resalta en las secciones cargadas todas las notas ancladas a texto. */
 function refreshNoteHighlights(): void {
-  const content = document.getElementById('page');
-  if (!content) return;
-
+  const roots = anchorRoots();
   const active = parseLocator(currentLocator);
-  if (!active) {
+  if (roots.length === 0 || !active) {
     paintNoteHighlights([]);
     return;
   }
 
-  const index = indexChapterText(content);
   const ranges: Range[] = [];
-  for (const note of currentNotes) {
-    const locator = parseLocator(note.locator);
-    if (!locator || !isSameDocumentPosition(locator, active)) continue;
-    const found = resolveAnchorRange(index, locator, note.selectedText);
-    if (found) ranges.push(found.range);
+  for (const root of roots) {
+    const sectionActive =
+      root.index >= 0 && (active.format === 'epub' || active.format === 'md')
+        ? { ...active, positionOrder: root.index }
+        : active;
+    const index = indexChapterText(root.el);
+    for (const note of currentNotes) {
+      const locator = parseLocator(note.locator);
+      if (!locator || !isSameDocumentPosition(locator, sectionActive)) continue;
+      const found = resolveAnchorRange(index, locator, note.selectedText);
+      if (found) ranges.push(found.range);
+    }
   }
   paintNoteHighlights(ranges);
 }
 
-/** Pinta en el capítulo los resaltados de usuario del color de cada uno. */
+/** Pinta en las secciones cargadas los resaltados de usuario del color de cada uno. */
 function refreshHighlightHighlights(): void {
-  const content = document.getElementById('page');
-  if (!content) return;
-
+  const roots = anchorRoots();
   const active = parseLocator(currentLocator);
-  if (!active) {
+  if (roots.length === 0 || !active) {
     clearHighlightRanges();
     return;
   }
 
-  const index = indexChapterText(content);
   const byName: Record<string, Range[]> = {};
-  for (const highlight of currentHighlights) {
-    const locator = parseLocator(highlight.locator);
-    if (!locator || !isSameDocumentPosition(locator, active)) continue;
-    const name = highlightRegistryName(highlight.color);
-    if (!name) continue;
-    const found = resolveAnchorRange(index, locator, highlight.selectedText);
-    if (!found) continue;
-    if (!byName[name]) byName[name] = [];
-    byName[name]!.push(found.range);
+  for (const root of roots) {
+    const sectionActive =
+      root.index >= 0 && (active.format === 'epub' || active.format === 'md')
+        ? { ...active, positionOrder: root.index }
+        : active;
+    const index = indexChapterText(root.el);
+    for (const highlight of currentHighlights) {
+      const locator = parseLocator(highlight.locator);
+      if (!locator || !isSameDocumentPosition(locator, sectionActive)) continue;
+      const name = highlightRegistryName(highlight.color);
+      if (!name) continue;
+      const found = resolveAnchorRange(index, locator, highlight.selectedText);
+      if (!found) continue;
+      if (!byName[name]) byName[name] = [];
+      byName[name]!.push(found.range);
+    }
   }
   paintHighlightRanges(byName);
 }
@@ -1733,7 +2952,7 @@ function setupNoteSelection(): void {
 
   // El panel de notas espera a que el gesto termine: reaccionar a media
   // selección la corta y no permite seleccionar un párrafo.
-  const gate = createSelectionGate(SELECTION_SETTLE_MS, () => applyPendingSelection(content));
+  const gate = createSelectionGate(SELECTION_SETTLE_MS, () => applyPendingSelection());
 
   window.addEventListener('pointerdown', () => gate.pointerDown());
   window.addEventListener('pointerup', () => gate.pointerUp());
@@ -1747,8 +2966,9 @@ function setupNoteSelection(): void {
   selectionGate = gate;
 }
 
-function applyPendingSelection(content: HTMLElement): void {
-  const selection = captureSelection(content);
+function applyPendingSelection(): void {
+  const root = selectionAnchorRoot();
+  const selection = root ? captureSelection(root) : null;
   if (!selection) {
     // La selección volvió a colapsar (clic en blanco): quitar el widget.
     hideSelectionWidget();
@@ -1762,8 +2982,12 @@ function applyPendingSelection(content: HTMLElement): void {
       ? visibleSelection.getRangeAt(0).getBoundingClientRect()
       : null;
 
-  void currentReaderDoc?.getLocator().then((locator) => {
-    if (seq !== pendingSelectionSeq) return;
+  void (async () => {
+    const chapterIdx = continuous && root ? Number(root.dataset.chapterIdx) : NaN;
+    if (Number.isFinite(chapterIdx)) await syncAdapterToSection(chapterIdx);
+
+    const locator = currentReaderDoc ? await currentReaderDoc.getLocator() : null;
+    if (!locator || seq !== pendingSelectionSeq) return;
     if (currentPanel === 'notes' && pendingSelection?.quote === selection.quote) return;
     pendingSelection = {
       quote: selection.quote,
@@ -1771,13 +2995,11 @@ function applyPendingSelection(content: HTMLElement): void {
       locator: withTextAnchor(locator, selection.anchor),
       rect,
     };
-    editingNoteId = null;
-    const saveBtn = document.getElementById('note-save');
-    if (saveBtn) saveBtn.textContent = 'Guardar nota';
+    setEditingNote(null);
     renderSelectionPreview();
     if (currentPanel === 'notes') return;
     showSelectionWidget();
-  });
+  })();
 }
 
 /* --- Widget flotante de selección (resaltar / nota) --- */
@@ -1799,7 +3021,7 @@ function selectionRect(): DOMRect | null {
 
 /** Highlight persistido cuyo ancla cubre el ancla seleccionada (mismo capítulo). */
 function findHighlightForAnchor(anchor: TextAnchor): ReaderHighlightView | null {
-  const active = parseLocator(currentLocator);
+  const active = pendingSelection?.locator ?? parseLocator(currentLocator);
   for (const highlight of currentHighlights) {
     const locator = parseLocator(highlight.locator);
     if (!locator || (locator.format !== 'epub' && locator.format !== 'md')) continue;
@@ -1838,6 +3060,7 @@ function showSelectionWidget(): void {
     return;
   }
 
+  widget.hidden = false;
   const bounds = widget.getBoundingClientRect();
   const gap = 10;
   const left = clampWidget(
@@ -1845,11 +3068,22 @@ function showSelectionWidget(): void {
     gap,
     Math.max(gap, window.innerWidth - bounds.width - gap),
   );
-  let top = rect.top - bounds.height - gap;
-  if (top < gap) top = rect.bottom + gap;
+  // En Android la toolbar nativa de selección aparece sobre el texto y taparía
+  // el widget; se posiciona debajo de la selección (los tiradores quedan encima
+  // del borde superior). Fuera de Android se mantiene arriba.
+  const preferBelow = /Android/i.test(navigator.userAgent);
+  let top: number;
+  if (preferBelow) {
+    top = rect.bottom + gap;
+    if (top + bounds.height > window.innerHeight - gap) {
+      top = rect.top - bounds.height - gap;
+    }
+  } else {
+    top = rect.top - bounds.height - gap;
+    if (top < gap) top = rect.bottom + gap;
+  }
   widget.style.left = `${left}px`;
   widget.style.top = `${top}px`;
-  widget.hidden = false;
 }
 
 function enqueueHighlight(payload: {
@@ -1897,7 +3131,7 @@ function createHighlightFromSelection(color: string): void {
     locator: JSON.stringify(pendingSelection.locator),
     selectedText: pendingSelection.quote,
   });
-  showToast(existing ? 'Resaltado actualizado en cola' : 'Resaltado en cola');
+  showToast(existing ? t('reader.highlight.queuedUpdate') : t('reader.highlight.queued'));
   clearSelection();
 }
 
@@ -1911,7 +3145,7 @@ function deleteHighlightFromSelection(): void {
   enqueueHighlightDelete(existing.id);
   currentHighlights = currentHighlights.filter((h) => h.id !== existing.id);
   refreshHighlightHighlights();
-  showToast('Resaltado eliminado en cola');
+  showToast(t('reader.highlight.deletedQueued'));
   clearSelection();
 }
 
@@ -1953,7 +3187,7 @@ function renderSelectionPreview(): void {
 
   preview.innerHTML = `
     <span class="nquote-text">“${escapeHtml(pendingSelection.quote)}”</span>
-    <button class="nquote-clear" id="note-quote-clear" title="Quitar texto seleccionado">×</button>
+    <button class="nquote-clear" id="note-quote-clear" title="${t('reader.note.quoteClear')}">×</button>
   `;
   preview.classList.add('show');
 
@@ -1984,7 +3218,12 @@ function clearSelection(): void {
   activeNoteId = null;
 }
 
-function enqueueNote(payload: { body: string; locator: string; selectedText?: string }): void {
+function enqueueNote(payload: {
+  body: string;
+  locator: string;
+  selectedText?: string;
+  scope?: 'book';
+}): void {
   const queue = window.__pendingNotes ?? [];
   if (!window.__pendingNotes) window.__pendingNotes = queue;
   queue.push({
@@ -1992,6 +3231,7 @@ function enqueueNote(payload: { body: string; locator: string; selectedText?: st
     body: payload.body,
     locator: payload.locator,
     ...(payload.selectedText !== undefined ? { selectedText: payload.selectedText } : {}),
+    ...(payload.scope ? { scope: payload.scope } : {}),
   });
 }
 
@@ -2015,19 +3255,18 @@ function setupNotes(): void {
       if (!body) return;
       if (editingNoteId) {
         enqueueNoteUpdate({ noteId: editingNoteId, body });
-        editingNoteId = null;
-        saveBtn.textContent = 'Guardar nota';
-        showToast('Actualización en cola');
+        setEditingNote(null);
+        showToast(t('reader.note.updateQueued'));
       } else if (pendingSelection) {
         enqueueNote({
           body,
           locator: JSON.stringify(pendingSelection.locator),
           selectedText: pendingSelection.quote,
         });
-        showToast('Nota anclada al texto en cola');
+        showToast(t('reader.note.queuedAnchored'));
       } else {
         enqueueNote({ body, locator: currentLocator });
-        showToast('Nota en cola');
+        showToast(t('reader.note.queued'));
       }
       input.value = '';
       clearSelection();
@@ -2038,6 +3277,18 @@ function setupNotes(): void {
         saveBtn.click();
       }
     });
+
+    document.getElementById('note-save-general')?.addEventListener('click', () => {
+      const body = input.value.trim();
+      if (!body) {
+        input.focus();
+        return;
+      }
+      enqueueNote({ body, locator: currentLocator, scope: 'book' });
+      showToast(t('reader.note.queuedGeneral'));
+      input.value = '';
+      clearSelection();
+    });
   }
 
   renderSelectionPreview();
@@ -2047,13 +3298,22 @@ function setupNotes(): void {
 }
 
 async function main(): Promise<void> {
+  setLocale(detectLocale(navigator.language));
+  applyStaticTranslations(document);
   setUIState({ type: 'loading' });
 
   try {
     const { uri, format } = parseQueryParams();
 
-    (window as unknown as Record<string, unknown>).__initFromHost = async (data: HostInitData) => {
+    (window as unknown as Record<string, unknown>).__initFromHost = async (
+      data: HostInitData,
+    ): Promise<boolean> => {
       lastInitData = data;
+      const hostLocale = coerceLocale(data.locale);
+      if (hostLocale) {
+        setLocale(hostLocale);
+        applyStaticTranslations(document);
+      }
       try {
         const binary = atob(data.fileDataB64);
         const bytes = new Uint8Array(binary.length);
@@ -2064,6 +3324,9 @@ async function main(): Promise<void> {
         currentPreferences = data.preferences;
         currentNotes = data.notes ?? [];
         currentHighlights = data.highlights ?? [];
+        currentBookmarks = data.bookmarks ?? [];
+        continuous = null;
+        resetImageBlobUrls();
         currentReaderDoc = await loadDocument(uri, format, bytes);
 
         const readerEl = document.getElementById('reader');
@@ -2072,16 +3335,13 @@ async function main(): Promise<void> {
         }
 
         // Populate toolbar with real metadata
-        const titleEl = document.getElementById('r-title');
-        const authorEl = document.getElementById('r-author');
-        if (titleEl && titleEl.childNodes[0]) {
-          titleEl.childNodes[0].textContent = data.metadata.title;
-        }
-        if (authorEl) authorEl.textContent = data.metadata.author ?? '';
+        setToolbarText('r-book-title', data.metadata.title);
+        setToolbarText('r-author', data.metadata.author ?? '');
 
         setUIState({ type: 'content' });
         setupNavigation(currentReaderDoc, currentPreferences);
         setupKeyboardNavigation();
+        setupWheelPaging();
         setupProgressBar(currentReaderDoc, currentPreferences);
         await renderChapter(currentReaderDoc, currentPreferences);
         await syncLocator();
@@ -2090,14 +3350,19 @@ async function main(): Promise<void> {
         setupSettings();
         setupBookmark();
         setupBack();
+        setupLinkNavigation();
+        setupSearch();
         await renderTOC(currentReaderDoc);
         renderInfoPanel(data.metadata);
         setupNoteSelection();
         setupSelectionWidget();
         setupNotes();
+        refreshBookmarkButton();
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Error al abrir el libro';
-        setUIState({ type: 'error', message });
+        console.error('[reader-entry] no se pudo abrir el libro:', error);
+        setUIState({ type: 'error', message: openErrorMessage(error) });
+        return false;
       }
     };
 
@@ -2125,6 +3390,12 @@ async function main(): Promise<void> {
       currentHighlights = highlights;
       refreshHighlightHighlights();
       renderNotesList(currentNotes);
+    };
+
+    /* --- Bookmarks update from host --- */
+    window.__updateBookmarks = (bookmarks: readonly ReaderBookmarkView[]) => {
+      currentBookmarks = bookmarks;
+      refreshBookmarkButton();
     };
 
     /* --- Rank update from host --- */
@@ -2157,7 +3428,7 @@ async function main(): Promise<void> {
 
     /* --- Notes save/error feedback from host --- */
     window.__noteSaved = () => {
-      showToast('Nota guardada');
+      showToast(t('reader.note.saved'));
     };
     window.__noteError = (message: string) => {
       showToast(message);
@@ -2165,10 +3436,19 @@ async function main(): Promise<void> {
 
     /* --- Highlights save/error feedback from host --- */
     window.__highlightSaved = () => {
-      showToast('Resaltado guardado');
+      showToast(t('reader.highlight.saved'));
     };
     window.__highlightError = (message: string) => {
       showToast(message);
+    };
+
+    /* --- Bookmarks save/error feedback from host --- */
+    window.__bookmarkSaved = () => {
+      /* El toast de éxito ya se muestra al encolar; solo errores llegan aquí. */
+    };
+    window.__bookmarkError = (message: string) => {
+      showToast(message);
+      refreshBookmarkButton();
     };
 
     /* --- Go to chapter by index + position within it (for initial locator from host) --- */
@@ -2183,13 +3463,20 @@ async function main(): Promise<void> {
     };
 
     /* --- Go to page (PDF/CBZ resume from host) --- */
-    window.__goToPage = async (page: number) => {
+    window.__goToPage = async (page: number, scrollY?: number | null) => {
       if (!currentReaderDoc) return;
       const goToPage = (currentReaderDoc as unknown as Record<string, unknown>).goToPage as
         ((i: number) => Promise<ReaderLocator>) | undefined;
       if (typeof goToPage !== 'function') return;
       await goToPage.call(currentReaderDoc, page - 1);
       await renderChapter(currentReaderDoc, currentPreferences);
+      const scroll = document.getElementById('r-scroll');
+      if (scroll && typeof scrollY === 'number' && Number.isFinite(scrollY)) {
+        scroll.scrollTop = Math.min(
+          Math.max(scrollY, 0),
+          scroll.scrollHeight - scroll.clientHeight,
+        );
+      }
       await syncLocator();
     };
 
@@ -2198,8 +3485,8 @@ async function main(): Promise<void> {
       return currentLocator || undefined;
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Error desconocido al abrir el libro';
-    setUIState({ type: 'error', message });
+    console.error('[reader-entry] error al iniciar el lector:', error);
+    setUIState({ type: 'error', message: openErrorMessage(error) });
   }
 }
 

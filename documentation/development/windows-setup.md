@@ -113,7 +113,7 @@ Si ya generaste un build (o descargaste un artefacto del CI), ábrelo con:
 start "apps/desktop/release/Clio Reader Setup 0.1.0.exe"
 ```
 
-> La carpeta `release/` está en `.gitignore`: los builds no se commitean. En CI, `windows-build.yml` sube el `.exe` como artefacto de la ejecución.
+> La carpeta `release/` está en `.gitignore`: los builds no se commitean. En CI, `release.yml` sube el `.exe` como artefacto `clio-reader-windows` y lo publica en el GitHub Release.
 
 ## Troubleshooting
 
@@ -218,7 +218,7 @@ Causas posibles, en orden de frecuencia:
 Soluciones:
 
 1. Compila en Windows con `pnpm --filter @clio-reader/desktop build:win`, o
-2. Usa el workflow de GitHub Actions `windows-build.yml`, o
+2. Descarga el instalador del GitHub Release generado por `release.yml`, o
 3. En Linux, ejecuta `pnpm --filter @clio-reader/desktop build:win`: prepara
    los binarios `win32` y genera un zip portable (el instalador NSIS requiere
    `wine`).

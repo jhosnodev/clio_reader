@@ -1,4 +1,4 @@
-import type { Note, ReaderLocator } from '@clio-reader/domain';
+import type { Note, NoteScope, ReaderLocator } from '@clio-reader/domain';
 
 import { BookNotFoundError, NoteNotFoundError } from './errors.js';
 import { generateId } from './id.js';
@@ -9,6 +9,7 @@ export interface CreateNoteInput {
   readonly locator: ReaderLocator;
   readonly body: string;
   readonly selectedText?: string;
+  readonly scope?: NoteScope;
 }
 
 export interface UpdateNoteInput {
@@ -36,6 +37,7 @@ export async function createNote(repo: LibraryRepository, input: CreateNoteInput
     createdAt: now,
     updatedAt: now,
     ...(input.selectedText !== undefined ? { selectedText: input.selectedText } : {}),
+    ...(input.scope === 'book' ? { scope: 'book' as const } : {}),
   };
 
   await repo.saveNote(note);

@@ -179,6 +179,17 @@ export class MarkdownReaderDocument implements ReaderDocument {
     return `<div class="md-content">${section.html}</div>`;
   }
 
+  async getChapterContentAt(idx: number): Promise<string> {
+    this.assertOpen();
+    const section = this.parsed!.sections[idx];
+    if (!section) {
+      throw new MarkdownNavigationError(
+        `Cannot get section content ${idx}: out of range (0-${this.parsed!.sections.length - 1})`,
+      );
+    }
+    return `<div class="md-content">${section.html}</div>`;
+  }
+
   async getChapterCount(): Promise<number> {
     this.assertOpen();
     return this.parsed!.sections.length;

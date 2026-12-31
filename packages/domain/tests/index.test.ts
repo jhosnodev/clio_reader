@@ -171,3 +171,20 @@ describe('feedback', () => {
     );
   });
 });
+
+describe('general book notes', () => {
+  it('isBookNote is true only for scope book', async () => {
+    const { isBookNote } = await import('../src/index.js');
+    expect(isBookNote({ scope: 'book' })).toBe(true);
+    expect(isBookNote({ scope: 'position' })).toBe(false);
+    expect(isBookNote({})).toBe(false);
+  });
+
+  it('bookStartLocator points at the start of each format', async () => {
+    const { bookStartLocator } = await import('../src/index.js');
+    expect(bookStartLocator('epub')).toEqual({ format: 'epub', href: '', progression: 0 });
+    expect(bookStartLocator('md')).toEqual({ format: 'md', progression: 0 });
+    expect(bookStartLocator('pdf')).toEqual({ format: 'pdf', page: 1 });
+    expect(bookStartLocator('cbz')).toEqual({ format: 'cbz', page: 1 });
+  });
+});

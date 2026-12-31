@@ -22,10 +22,32 @@ export {
   getResumePositionOrder,
   locatorToPercent,
   getResumeScrollRatio,
+  getResumePageScroll,
+  withPageScroll,
+  withProgression,
   withScrollRatio,
   isSameDocumentPosition,
   parseLocator,
 } from './progress.js';
+
+export {
+  OPEN_URL_SENTINEL,
+  classifyReaderLink,
+  decideWebviewNavigation,
+  isAllowedExternalUrl,
+  isHostRootNavigation,
+} from './links.js';
+export type { ReaderLink, WebviewNavigationDecision } from './links.js';
+
+export {
+  MIN_SEARCH_QUERY_LENGTH,
+  SEARCH_CONTEXT_LENGTH,
+  findTextMatches,
+  foldText,
+  isSearchableQuery,
+  normalizeSearchQuery,
+} from './search.js';
+export type { FindTextMatchesOptions, TextMatch } from './search.js';
 
 export interface FileSource {
   readonly uri: string;
@@ -66,6 +88,7 @@ export interface ReaderDocument {
   goToTocHref?(href: string): Promise<ReaderLocator>;
   goToPage?(pageIndex: number): Promise<ReaderLocator>;
   getCurrentChapterContent?(): Promise<string>;
+  getChapterContentAt?(idx: number): Promise<string>;
   getChapterCount?(): Promise<number>;
   getCurrentChapterIndex?(): Promise<number>;
   getTotalPages?(): Promise<number>;

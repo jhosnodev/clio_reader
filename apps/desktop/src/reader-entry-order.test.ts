@@ -54,18 +54,17 @@ describe('reader-entry initialisation order', () => {
     expect(keyboardIndex).toBeGreaterThan(setupIndex);
   });
 
-  it('maps ArrowUp/ArrowDown to vertical scrolling within the chapter', () => {
-    const nav = source.slice(source.indexOf('function keyboardDirectionForKey'));
-    expect(nav).toContain("case 'ArrowUp'");
-    expect(nav).toContain("case 'ArrowDown'");
+  it('maps vertical keys to scrolling within the chapter', () => {
+    const nav = source.slice(source.indexOf('function handleKeyboardNavigation'));
+    expect(nav).toContain('scrollCommandForKey(event.key, event, onControl)');
+    expect(nav).toContain("case 'step'");
     expect(nav).toContain('scrollWithinChapter');
     expect(nav).toContain('event.preventDefault()');
   });
 
   it('maps ArrowLeft/ArrowRight to previous/next chapter', () => {
-    const nav = source.slice(source.indexOf('function keyboardDirectionForKey'));
-    expect(nav).toContain("case 'ArrowLeft'");
-    expect(nav).toContain("case 'ArrowRight'");
+    const nav = source.slice(source.indexOf('function handleKeyboardNavigation'));
+    expect(nav).toContain("case 'turn'");
     expect(nav).toContain('navigateChapter(readerDoc, currentPreferences');
   });
 
