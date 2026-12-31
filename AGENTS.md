@@ -669,7 +669,6 @@ test: add integration tests for progress persistence
 | ----------------------------- | ----------------------------------------------------------------- |
 | Compartir metadata            | `documentation/features/01-compartir-metadata-data.md`            |
 | Sincronización nube           | `documentation/features/02-sincronizacion-nube.md`                |
-| Arquitectura SaaS             | `documentation/features/03-arquitectura-saas.md`                  |
 | Otras plataformas             | `documentation/features/04-otras-plataformas.md`                  |
 | Lectura Markdown              | `documentation/features/05-lectura-markdown.md`                   |
 | Skill portabilidad            | `documentation/features/06-skill-portabilidad-plataformas.md`     |
@@ -849,7 +848,6 @@ sin adjuntos v1, revisor manual, sin notificaciones v1 (spec §0.1).
 | ----- | --------------------------- | ---------------------------------------- |
 | F-001 | Compartir/exportar metadata | `features/01-compartir-metadata-data.md` |
 | F-002 | Sincronización nube         | `features/02-sincronizacion-nube.md`     |
-| F-003 | Arquitectura SaaS           | `features/03-arquitectura-saas.md`       |
 | F-004 | Otras plataformas           | `features/04-otras-plataformas.md`       |
 | F-006 | Preferencias por libro      | `features/12-preferencias-por-libro.md`  |
 | F-007 | Resaltado en PDF            | `04-features-futuros.md`                 |

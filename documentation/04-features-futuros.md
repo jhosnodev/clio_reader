@@ -19,7 +19,6 @@ Este documento indexa las capacidades que están fuera del MVP de biblioteca loc
 | ----- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------ |
 | F-001 | Compartir y exportar metadata/data con otros elementos | [`features/01-compartir-metadata-data.md`](./features/01-compartir-metadata-data.md)                       | Modelo de anotaciones, locators y exportación local   | Futura (Etapa 1)         |
 | F-002 | Sincronización con la nube                             | [`features/02-sincronizacion-nube.md`](./features/02-sincronizacion-nube.md)                               | Identidad, API, conflictos y almacenamiento remoto    | Bloqueada (horizonte)    |
-| F-003 | Arquitectura SaaS                                      | [`features/03-arquitectura-saas.md`](./features/03-arquitectura-saas.md)                                   | Nube, usuarios, billing, observabilidad y seguridad   | Bloqueada (horizonte)    |
 | F-004 | Soporte para otras plataformas                         | [`features/04-otras-plataformas.md`](./features/04-otras-plataformas.md)                                   | Estabilidad del núcleo y matriz de compatibilidad     | Futura (Etapa 3+)        |
 | F-005 | Lectura de archivos Markdown (`.md`)                   | [`features/05-lectura-markdown.md`](./features/05-lectura-markdown.md)                                     | Renderer refluible, sanitización y locators textuales | ✅ Implementada          |
 | F-006 | Preferencias de lectura por libro                      | [`features/12-preferencias-por-libro.md`](./features/12-preferencias-por-libro.md)                         | Overrides por libro y merge con preferencias globales | ⚠️ Infra lista, falta UI |
@@ -37,7 +36,7 @@ Este documento indexa las capacidades que están fuera del MVP de biblioteca loc
 
 **Etapa 3 — Android:** F-004 y la Fase 9 se retoman con el núcleo y los contratos de exportación maduros.
 
-**Horizonte:** F-002 y F-003 esperan a validar el producto local, el modelo de datos y el valor real de la sincronización; F-011 (IA) parte de las notas ya exportadas y bajo control del usuario. F-007 (resaltado en PDF) requiere mapear regiones rectangulares a texto (`PDF.js` text layer) y no es alcanzable en el MVP de PDF como imagen (renderizado en canvas); por eso el widget de resaltado del MVP queda limitado a formatos con texto refluible (EPUB/MD).
+**Horizonte:** F-002 espera a validar el producto local, el modelo de datos y el valor real de la sincronización; F-011 (IA) parte de las notas ya exportadas y bajo control del usuario. F-007 (resaltado en PDF) requiere mapear regiones rectangulares a texto (`PDF.js` text layer) y no es alcanzable en el MVP de PDF como imagen (renderizado en canvas); por eso el widget de resaltado del MVP queda limitado a formatos con texto refluible (EPUB/MD).
 
 ## Regla de inclusión
 

@@ -30,7 +30,7 @@ La aplicación no tendrá perfiles, autenticación, backend, sincronización ni 
 
 ## 3. Fuera del MVP
 
-Quedan fuera perfiles, cuentas, permisos multiusuario, nube, sincronización, suscripciones SaaS, pagos, tienda, DRM, CBR/RAR, colaboración, estadísticas sociales, OCR y lectura en voz alta. Estas capacidades no deben incorporarse indirectamente mediante un backend temporal.
+Quedan fuera perfiles, cuentas, permisos multiusuario, nube, sincronización, suscripciones, pagos, tienda, DRM, CBR/RAR, colaboración, estadísticas sociales, OCR y lectura en voz alta. Estas capacidades no deben incorporarse indirectamente mediante un backend temporal.
 
 El plugin de Obsidian (F-010, Etapa 2) y Android (Etapa 3) también quedan fuera del MVP, aunque estén indexados como etapas siguientes del roadmap.
 

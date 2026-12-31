@@ -47,4 +47,4 @@ La decisión está cubierta por pruebas de dominio, de `ReaderFactory` y de `Loc
 
 ## Alternativas consideradas
 
-Una base de datos remota se descarta porque contradice el MVP offline y agrega perfiles, red y operación SaaS. Un estado global dentro de React se descarta porque acopla reglas de negocio al ciclo de vida de la UI. Persistir cada entidad en archivos independientes se deja para una evaluación posterior si el almacenamiento nativo requiere esa estrategia; por ahora un documento versionado permite arrancar con un contrato pequeño y migrable.
+Una base de datos remota se descarta porque contradice el MVP offline y agrega perfiles, red y operación de servidor. Un estado global dentro de React se descarta porque acopla reglas de negocio al ciclo de vida de la UI. Persistir cada entidad en archivos independientes se deja para una evaluación posterior si el almacenamiento nativo requiere esa estrategia; por ahora un documento versionado permite arrancar con un contrato pequeño y migrable.

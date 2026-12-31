@@ -170,7 +170,6 @@ secuencia es:
 | ID    | Feature             | Nota                                                    |
 | ----- | ------------------- | ------------------------------------------------------- |
 | F-002 | Sincronización nube | Bloqueada hasta necesidad validada                      |
-| F-003 | Arquitectura SaaS   | Depende de F-002                                        |
 | F-007 | Resaltado en PDF    | Requiere text layer de PDF.js                           |
 | F-011 | IA sobre las notas  | Sobre material ya exportado y controlado por el usuario |
 
