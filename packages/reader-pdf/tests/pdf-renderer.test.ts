@@ -60,7 +60,7 @@ describe('renderPageToCanvas', () => {
     expect(canvas.width).toBeGreaterThan(0);
     expect(canvas.height).toBeGreaterThan(0);
     expect(canvas.style.width).toContain('px');
-    expect(canvas.style.height).toContain('px');
+    expect(canvas.style.height).toBe('auto');
   });
 
   it('cleans up page after render', async () => {
