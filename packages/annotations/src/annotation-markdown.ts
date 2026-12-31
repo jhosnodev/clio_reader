@@ -78,8 +78,9 @@ export function readAnnotationMarkdownMeta(md: string): AnnotationMarkdownMeta {
   const parsedVersion = versionRaw ? Number.parseInt(versionRaw, 10) : Number.NaN;
   return {
     version: Number.isNaN(parsedVersion) ? null : parsedVersion,
-    bookId: map.get('bookId') ?? null,
-    bookTitle: map.get('bookTitle') ?? null,
+    // `clio-*`: propiedades de las notas que crea el plugin de Obsidian.
+    bookId: map.get('bookId') ?? map.get('clio-book-id') ?? null,
+    bookTitle: map.get('bookTitle') ?? map.get('clio-title') ?? null,
     bookFormat: map.get('format') ?? null,
     fileHash: map.get('fileHash') ?? null,
   };

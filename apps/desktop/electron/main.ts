@@ -13,6 +13,13 @@ import {
 } from '@clio-reader/storage/drizzle';
 import Database from 'better-sqlite3';
 import { coerceLocale, detectLocale, translate, type Locale } from '@clio-reader/i18n';
+import {
+  CLIO_PROTOCOL,
+  findClioLink,
+  obsidianLink,
+  type AnnotationLink,
+} from '@clio-reader/annotations';
+import { AnnotationsExporter } from './annotations-exporter';
 import { decideWebviewNavigation, isAllowedExternalUrl } from '@clio-reader/reader-core';
 
 const __dirname = globalThis.__dirname ?? dirname(process.argv[1] ?? '');
@@ -24,6 +31,11 @@ if (isDev) {
   app.setPath('userData', `${app.getPath('userData')}-dev`);
 }
 
+interface ObsidianSettings {
+  readonly folder: string | null;
+  readonly vault: string;
+}
+
 const gotTheLock = app.requestSingleInstanceLock();
 
 if (!gotTheLock) {
@@ -32,6 +44,10 @@ if (!gotTheLock) {
   let mainWindow: BrowserWindow | null = null;
   let repository: DrizzleRepository | null = null;
   let dialogLocale: Locale = 'es';
+  let exporter: AnnotationsExporter | null = null;
+  let obsidianSettings: ObsidianSettings = { folder: null, vault: '' };
+  /** Enlace `clio://` a la espera de que la interfaz lo recoja. */
+  let pendingLink: AnnotationLink | null = findClioLink(process.argv);
 
   function getDataPath(): string {
     const userDataPath = app.getPath('userData');
@@ -52,6 +68,34 @@ if (!gotTheLock) {
 
   function getJsonBackupPath(): string {
     return join(getDataPath(), 'clio-reader.state.backup.json');
+  }
+
+  function getObsidianSettingsPath(): string {
+    return join(getDataPath(), 'obsidian.json');
+  }
+
+  async function loadObsidianSettings(): Promise<void> {
+    const path = getObsidianSettingsPath();
+    if (!existsSync(path)) return;
+    try {
+      const stored = JSON.parse(await readFile(path, 'utf-8')) as Partial<ObsidianSettings>;
+      obsidianSettings = {
+        folder: typeof stored.folder === 'string' ? stored.folder : null,
+        vault: typeof stored.vault === 'string' ? stored.vault : '',
+      };
+    } catch (err) {
+      console.warn('[obsidian] ajustes ilegibles, se ignoran:', err);
+    }
+  }
+
+  async function saveObsidianSettings(next: ObsidianSettings): Promise<void> {
+    await ensureDataDir();
+    await writeFile(getObsidianSettingsPath(), JSON.stringify(next), 'utf-8');
+    obsidianSettings = next;
+  }
+
+  function obsidianState(): ObsidianSettings & { readonly error: string | null } {
+    return { ...obsidianSettings, error: exporter?.lastError ?? null };
   }
 
   async function ensureDataDir(): Promise<void> {
@@ -423,11 +467,13 @@ if (!gotTheLock) {
     ipcMain.handle('repo:save-bookmark', async (_event, bookmark) => {
       if (!repository) throw new Error('Database not initialized');
       await repository.saveBookmark(bookmark);
+      exporter?.schedule(bookmark.bookId);
     });
 
     ipcMain.handle('repo:remove-bookmark', async (_event, bookmarkId: string) => {
       if (!repository) throw new Error('Database not initialized');
       await repository.removeBookmark(bookmarkId);
+      exporter?.schedule();
     });
 
     ipcMain.handle('repo:list-notes', async (_event, bookId: string) => {
@@ -438,11 +484,13 @@ if (!gotTheLock) {
     ipcMain.handle('repo:save-note', async (_event, note) => {
       if (!repository) throw new Error('Database not initialized');
       await repository.saveNote(note);
+      exporter?.schedule(note.bookId);
     });
 
     ipcMain.handle('repo:remove-note', async (_event, noteId: string) => {
       if (!repository) throw new Error('Database not initialized');
       await repository.removeNote(noteId);
+      exporter?.schedule();
     });
 
     ipcMain.handle('repo:list-highlights', async (_event, bookId: string) => {
@@ -453,11 +501,13 @@ if (!gotTheLock) {
     ipcMain.handle('repo:save-highlight', async (_event, highlight) => {
       if (!repository) throw new Error('Database not initialized');
       await repository.saveHighlight(highlight);
+      exporter?.schedule(highlight.bookId);
     });
 
     ipcMain.handle('repo:remove-highlight', async (_event, highlightId: string) => {
       if (!repository) throw new Error('Database not initialized');
       await repository.removeHighlight(highlightId);
+      exporter?.schedule();
     });
 
     ipcMain.handle('repo:get-user-settings', async () => {
@@ -506,6 +556,56 @@ if (!gotTheLock) {
       return true;
     });
 
+    ipcMain.handle('take-clio-link', () => {
+      const link = pendingLink;
+      pendingLink = null;
+      return link;
+    });
+
+    ipcMain.handle('obsidian:get-settings', () => obsidianState());
+
+    ipcMain.handle('obsidian:choose-folder', async () => {
+      if (!mainWindow) return obsidianState();
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: translate(dialogLocale, 'obsidian.chooseFolder'),
+        properties: ['openDirectory', 'createDirectory'],
+        ...(obsidianSettings.folder ? { defaultPath: obsidianSettings.folder } : {}),
+      });
+      const folder = result.filePaths[0];
+      if (result.canceled || !folder) return obsidianState();
+      await saveObsidianSettings({ ...obsidianSettings, folder });
+      exporter?.setFolder(folder);
+      exporter?.schedule();
+      await exporter?.flush();
+      return obsidianState();
+    });
+
+    ipcMain.handle('obsidian:disable', async () => {
+      await saveObsidianSettings({ ...obsidianSettings, folder: null });
+      exporter?.setFolder(null);
+      return obsidianState();
+    });
+
+    ipcMain.handle('obsidian:set-vault', async (_event, vault: unknown) => {
+      if (typeof vault === 'string') {
+        await saveObsidianSettings({ ...obsidianSettings, vault: vault.trim() });
+      }
+      return obsidianState();
+    });
+
+    // Canal propio: `open-external` no admite obsidian:, para que un libro no pueda lanzarlo.
+    ipcMain.handle('obsidian:open', async (_event, bookId: unknown, annotationId: unknown) => {
+      if (typeof bookId !== 'string' || typeof annotationId !== 'string') return false;
+      await exporter?.flush();
+      try {
+        await shell.openExternal(obsidianLink({ bookId, annotationId }, obsidianSettings.vault));
+        return true;
+      } catch (err) {
+        console.error('[obsidian] no se pudo abrir Obsidian:', err);
+        return false;
+      }
+    });
+
     ipcMain.handle('get-app-info', () => {
       return {
         version: app.getVersion(),
@@ -515,7 +615,12 @@ if (!gotTheLock) {
     });
   }
 
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
+    const link = findClioLink(argv);
+    if (link) {
+      pendingLink = link;
+      mainWindow?.webContents.send('clio-link');
+    }
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
@@ -523,6 +628,11 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(async () => {
+    // En Linux lo registra el .desktop del paquete (ver electron-builder.yml).
+    if (app.isPackaged && process.platform === 'win32') {
+      app.setAsDefaultProtocolClient(CLIO_PROTOCOL);
+    }
+
     await ensureDataDir();
     repository = initDatabase();
 
@@ -547,6 +657,10 @@ if (!gotTheLock) {
     await migrateExistingJson().catch((err) => {
       console.error('[main] Migration failed:', err);
     });
+    await loadObsidianSettings();
+    exporter = new AnnotationsExporter({ repository, getLocale: () => dialogLocale });
+    exporter.setFolder(obsidianSettings.folder);
+    exporter.schedule();
     setupIpcHandlers();
     createWindow();
 
@@ -565,7 +679,13 @@ if (!gotTheLock) {
     }
   });
 
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    if (exporter?.hasPending) {
+      // `flush` vacía lo pendiente aunque falle, así que la segunda vez sí se cierra.
+      event.preventDefault();
+      void exporter.flush().finally(() => app.quit());
+      return;
+    }
     if (mainWindow) {
       mainWindow.webContents.send('app-suspend');
     }

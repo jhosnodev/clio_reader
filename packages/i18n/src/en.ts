@@ -308,6 +308,18 @@ export const en = {
   'feedback.sending': 'Sending…',
   'feedback.send': 'Send',
 
+  'obsidian.title': 'Obsidian',
+  'obsidian.desc':
+    'Clio saves the annotations of all your books here whenever they change. Choose the same folder in the Obsidian plugin, preferably outside the vault.',
+  'obsidian.chooseFolder': 'Choose folder',
+  'obsidian.disable': 'Turn off',
+  'obsidian.vault': 'Vault name (optional)',
+  'obsidian.error': 'Could not export: {error}',
+  'obsidian.open': 'Open in Obsidian',
+  'obsidian.openFailed': 'Could not open Obsidian. Check that it is installed.',
+  'link.bookNotFound': 'The book in this link is not in your library.',
+  'link.annotationNotFound': 'The annotation in this link no longer exists. The book was opened.',
+
   'export.title': 'Export / Import annotations',
   'export.descPrefix': 'Export notes, highlights and bookmarks from',
   'export.descSuffix': 'as a Markdown file. Re-importing restores the annotations for this book.',
