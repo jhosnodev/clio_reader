@@ -24,6 +24,7 @@ export default defineConfig({
       '@clio-reader/annotations': resolve(repositoryRoot, 'packages/annotations/src/index.ts'),
       '@clio-reader/feedback': resolve(repositoryRoot, 'packages/feedback/src/index.ts'),
       '@clio-reader/i18n': resolve(repositoryRoot, 'packages/i18n/src/index.ts'),
+      '@clio-reader/icons': resolve(repositoryRoot, 'packages/icons/src/index.ts'),
       '@clio-reader/reader-session': resolve(
         repositoryRoot,
         'packages/reader-session/src/index.ts',
