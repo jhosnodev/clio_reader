@@ -24,7 +24,8 @@ export async function renderPageToCanvas(
     canvas.width = Math.floor(viewport.width * outputScale);
     canvas.height = Math.floor(viewport.height * outputScale);
     canvas.style.width = `${Math.floor(viewport.width)}px`;
-    canvas.style.height = `${Math.floor(viewport.height)}px`;
+    // El CSS puede estrechar el canvas: con `auto` el alto conserva la proporción.
+    canvas.style.height = 'auto';
 
     const ctx = canvas.getContext('2d');
     if (!ctx) {

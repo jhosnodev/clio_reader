@@ -32,18 +32,14 @@ import {
   type ReaderPreferences,
 } from '@clio-reader/domain';
 import { buildPaletteCss } from '@clio-reader/themes';
-import {
-  getResumePositionOrder,
-  getResumePageScroll,
-  getResumeScrollRatio,
-  locatorToPercent,
-  parseLocator,
-} from '@clio-reader/reader-core';
+import { locatorToPercent, parseLocator } from '@clio-reader/reader-core';
 import type { MobileBridge } from '../bridges/mobile-bridge';
 import { getLocale, type MessageKey } from '@clio-reader/i18n';
 import { useT } from '../i18n';
 import { interpretMessage, CLOSE_SENTINEL } from '../reader/host-messages';
 import { resolveReaderHtmlUri } from '../reader/reader-asset';
+import { buildResumeScript } from '../reader/resume';
+import { saveBeforeClose } from '../reader/save-before-close';
 import {
   buildDrainCleanupScript,
   buildDrainPostScript,
@@ -98,6 +94,7 @@ interface HostInitData {
 const PROGRESS_POLL_MS = 2000;
 const PROGRESS_DEBOUNCE_MS = 800;
 const DRAIN_POLL_MS = 1000;
+const CLOSE_TIMEOUT_MS = 1500;
 
 function buildHostParamsScript(fileUri: string, format: string): string {
   return `
@@ -145,6 +142,7 @@ export function ReaderScreen({
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drainChainRef = useRef<Promise<void>>(Promise.resolve());
   const drainDoneResolverRef = useRef<(() => void) | null>(null);
+  const locatorDoneResolverRef = useRef<(() => void) | null>(null);
   const webviewReadyRef = useRef(false);
 
   useEffect(() => {
@@ -232,28 +230,27 @@ export function ReaderScreen({
       progressTimerRef.current = null;
     }
 
-    const drainDone = new Promise<void>((resolve) => {
-      drainDoneResolverRef.current = resolve;
-    });
-    const timeout = setTimeout(() => {
-      const resolver = drainDoneResolverRef.current;
-      drainDoneResolverRef.current = null;
-      resolver?.();
-    }, 1500);
+    const flush = async (): Promise<void> => {
+      if (!webviewReadyRef.current) return;
+      const locatorDone = new Promise<void>((resolve) => {
+        locatorDoneResolverRef.current = resolve;
+      });
+      const drainDone = new Promise<void>((resolve) => {
+        drainDoneResolverRef.current = resolve;
+      });
+      requestLocator();
+      webViewRef.current?.injectJavaScript(buildDrainPostScript());
+      await Promise.all([locatorDone, drainDone]);
+    };
 
-    void saveProgressNow()
-      .then(() => {
-        if (!webviewReadyRef.current) return;
-        webViewRef.current?.injectJavaScript(buildDrainPostScript());
-        return drainDone;
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        clearTimeout(timeout);
+    void saveBeforeClose({ flush, save: saveProgressNow, timeoutMs: CLOSE_TIMEOUT_MS }).finally(
+      () => {
+        locatorDoneResolverRef.current = null;
         drainDoneResolverRef.current = null;
         onClose();
-      });
-  }, [onClose, saveProgressNow]);
+      },
+    );
+  }, [onClose, requestLocator, saveProgressNow]);
 
   const handleDrainMessage = useCallback(
     (payload: unknown): void => {
@@ -329,8 +326,9 @@ export function ReaderScreen({
           if (locator) {
             lastLocatorRef.current = locator;
             lastPercentRef.current = locatorToPercent(locator);
-            scheduleSaveProgress();
+            if (!closingRef.current) scheduleSaveProgress();
           }
+          locatorDoneResolverRef.current?.();
           break;
         }
         case 'close':
@@ -395,21 +393,7 @@ export function ReaderScreen({
 
       webviewReadyRef.current = true;
 
-      const noteLocator = parseLocator(initialLocator);
-      const savedLocator = savedProgress?.locator;
-      const resumeOrder = getResumePositionOrder(noteLocator ?? undefined, savedLocator);
-      let resumeJs = '';
-      if (typeof resumeOrder === 'number') {
-        const ratio = getResumeScrollRatio(noteLocator ?? savedLocator) ?? null;
-        resumeJs = `if (window.__goToChapter) { window.__goToChapter(${resumeOrder}, ${JSON.stringify(ratio)}, ${JSON.stringify(initialLocator ?? null)}); }`;
-      } else if (
-        savedLocator &&
-        (savedLocator.format === 'pdf' || savedLocator.format === 'cbz') &&
-        typeof savedLocator.page === 'number'
-      ) {
-        resumeJs = `if (window.__goToPage) { window.__goToPage(${savedLocator.page}, ${JSON.stringify(getResumePageScroll(savedLocator) ?? null)}); }`;
-      }
-
+      const resumeJs = buildResumeScript(initialLocator, savedProgress?.locator);
       const paletteCss = buildPaletteCss(paletteId, paletteMode);
 
       webViewRef.current?.injectJavaScript(
