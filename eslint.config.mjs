@@ -29,21 +29,21 @@ export default tseslint.config(
     },
   },
   {
-    files: ['site/**'],
+    files: ['site/src/main.js'],
     languageOptions: {
       globals: {
         document: 'readonly',
-        fetch: 'readonly',
         window: 'readonly',
         navigator: 'readonly',
         localStorage: 'readonly',
-        getComputedStyle: 'readonly',
-        requestAnimationFrame: 'readonly',
-        performance: 'readonly',
-        IntersectionObserver: 'readonly',
         setTimeout: 'readonly',
-        clearTimeout: 'readonly',
       },
+    },
+  },
+  {
+    files: ['site/**/*.mjs'],
+    languageOptions: {
+      globals: { console: 'readonly', fetch: 'readonly', process: 'readonly' },
     },
   },
 );

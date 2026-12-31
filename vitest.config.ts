@@ -40,6 +40,7 @@ export default defineConfig({
       'apps/worker/tests/**/*.test.ts',
       'apps/mobile/tests/**/*.test.ts',
       'scripts/**/*.test.ts',
+      'site/tests/**/*.test.mjs',
     ],
     passWithNoTests: false,
     coverage: {
