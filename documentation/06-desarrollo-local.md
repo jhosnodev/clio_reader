@@ -33,12 +33,12 @@ pnpm validate
 
 ## CI
 
-| Workflow           | Trigger                              | Qué ejecuta                                                                       |
-| ------------------ | ------------------------------------ | --------------------------------------------------------------------------------- |
-| `ci.yml`           | push a `main` + PR + `workflow_call` | format, lint, type-check y tests (gate obligatorio)                               |
-| `build-checks.yml` | PR (paths de `apps/desktop/**`)      | `build:linux` + `build:win` (sin artefactos)                                      |
-| `release.yml`      | push a `main` + manual               | `ci.yml` → versión + notas → builds Linux/Windows → GitHub Release con SHA256SUMS |
-| `pages.yml`        | push a `main` (`site/**`) + manual   | Página de descargas en GitHub Pages                                               |
+| Workflow           | Trigger                                               | Qué ejecuta                                                                       |
+| ------------------ | ----------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `ci.yml`           | push a `main` + PR + `workflow_call`                  | format, lint, type-check y tests (gate obligatorio)                               |
+| `build-checks.yml` | PR (paths de `apps/desktop/**`)                       | `build:linux` + `build:win` (sin artefactos)                                      |
+| `release.yml`      | push a `main` + manual                                | `ci.yml` → versión + notas → builds Linux/Windows → GitHub Release con SHA256SUMS |
+| `pages.yml`        | push a `main` (`site/**`), tras cada release y manual | Página de descargas en GitHub Pages                                               |
 
 Un PR solo se considera verde cuando pasa `ci.yml`; si toca el desktop, además debe compilar en Linux y Windows.
 

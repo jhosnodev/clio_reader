@@ -63,7 +63,7 @@ Todo ocurre en tu equipo, sin red. Lo que edites en Obsidian se queda allí: no 
 - Página de descargas: <https://jhosnodev.github.io/clio_reader/>
 - Historial y notas de cada versión: [GitHub Releases](https://github.com/jhosnodev/clio_reader/releases)
 
-La página muestra siempre la versión publicada de forma dinámica; cada release incluye `SHA256SUMS.txt` para verificar los archivos.
+La página se vuelve a generar con cada versión publicada; cada release incluye `SHA256SUMS.txt` para verificar los archivos.
 
 ## Requisitos previos
 
@@ -203,7 +203,7 @@ La spec completa está en [`documentation/features/14-lector-mobile-android.md`]
 | `ci.yml`           | push a `main` + PR + `workflow_call`                                  | format + lint + type-check + test (pasos separados)               | —                                                                 |
 | `release.yml`      | push a `main` + manual                                                | valida, compila Linux/Windows/Android y publica la GitHub Release | `clio-reader-linux`, `clio-reader-windows`, `clio-reader-android` |
 | `build-checks.yml` | PR (paths de `apps/desktop/**`, `package.json`, lockfile y workspace) | `build:linux` y `build:win` (verificación, sin subir)             | —                                                                 |
-| `pages.yml`        | push a `main` (paths de `site/**`)                                    | Publica la web de descargas en GitHub Pages                       | —                                                                 |
+| `pages.yml`        | push a `main` (paths de `site/**`), tras cada release y manual        | Publica la web de descargas en GitHub Pages                       | —                                                                 |
 
 Todo PR pasa por `ci.yml`; un push a `main` ejecuta `ci.yml` y, si todo está en verde, `release.yml` publica una release nueva. Los PRs que tocan el desktop además compilan de verdad en Linux y Windows con `build-checks.yml`.
 
@@ -270,7 +270,7 @@ clio_reader/
 │   ├── i18n/             # Localización EN/ES
 │   └── themes/           # Paletas de color
 ├── documentation/        # Documentación del proyecto
-├── site/                 # Web de descargas (GitHub Pages)
+├── site/                 # Web de descargas (GitHub Pages), se genera con site/build.mjs
 └── skills/               # Skills reutilizables
 ```
 

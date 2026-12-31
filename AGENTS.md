@@ -523,7 +523,7 @@ pnpm --filter @clio-reader/desktop generate-icons
 | `ci.yml`           | push a `main` + PR + `workflow_call`                             | format, lint, type-check y tests (gate obligatorio)                                                     |
 | `build-checks.yml` | PR (paths de `apps/desktop/**`, `apps/mobile/**`, `packages/**`) | `build:linux` + `build:win` + APK Android (firmado si hay secretos; artefacto 7 días)                   |
 | `release.yml`      | push a `main` + manual                                           | `ci.yml` → versión + notas → builds Linux/Windows/Android (APK firmado) → GitHub Release con SHA256SUMS |
-| `pages.yml`        | push a `main` (`site/**`) + manual                               | Página de descargas en GitHub Pages                                                                     |
+| `pages.yml`        | push a `main` (`site/**`), tras cada release y manual            | Página de descargas en GitHub Pages                                                                     |
 
 ### Aplicación mobile (Android)
 
@@ -696,6 +696,7 @@ test: add integration tests for progress persistence
 | Feedback remoto y errores     | `documentation/features/19-feedback-remoto.md`                    |
 | Skin Códice (biblioteca)      | `documentation/features/20-skin-codice.md`                        |
 | Iconos (escritorio y móvil)   | `documentation/features/21-iconos.md`                             |
+| Landing (`site/`)             | `documentation/features/22-landing.md`                            |
 | Cover optimization            | `documentation/features/cover-image-optimization.md`              |
 
 ## 19. Plataformas objetivo

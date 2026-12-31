@@ -100,4 +100,4 @@ Reglas:
 
 ## Fase 6 — Página de descargas (pendiente)
 
-GitHub Pages desde `site/`: consulta la API de GitHub Releases para mostrar versión real, AppImage, deb, exe, historial y notas; estado "descarga no disponible" si no hay release válida.
+GitHub Pages desde `site/`: `site/build.mjs` lee GitHub Releases al desplegar y escribe en el HTML la versión, los archivos, las notas y el historial. Ver [`22-landing.md`](22-landing.md).
