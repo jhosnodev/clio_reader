@@ -174,9 +174,8 @@ Para verificar la salud del proyecto móvil usa `expo-doctor` vía npx (no está
 cd apps/mobile && npx expo-doctor
 ```
 
-No hay CI de Android en este repo: no existe workflow de APK. Los builds de
-Android son locales (esta guía). Si se necesita un APK reproducible habría que
-añadir un workflow tipo `apk-build.yml`.
+El APK de release también se genera en CI: el job `build-android` de
+`release.yml` lo publica en la GitHub Release junto a desktop (ver §6.1).
 
 ## 3. Preparar el bundle del reader (obligatorio)
 
@@ -381,10 +380,57 @@ adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
 
 ### Firma
 
-El proyecto generado por Expo usa por defecto la **keystore de debug** para el
-release, suficiente para sideload en pruebas. Para publicar en Play Store
-necesitarás una keystore de release propia y configuración en
-`android/app/build.gradle` (fuera del alcance de esta guía).
+El plugin `apps/mobile/plugins/release-signing.cjs` (registrado en `app.json`)
+añade a `android/app/build.gradle`, en cada `expo prebuild`, una firma `release`
+que lee estas variables de entorno:
+
+| Variable                         | Contenido                          |
+| -------------------------------- | ---------------------------------- |
+| `CLIO_ANDROID_KEYSTORE_PATH`     | Ruta al `.keystore` (PKCS12)       |
+| `CLIO_ANDROID_KEYSTORE_PASSWORD` | Contraseña del keystore            |
+| `CLIO_ANDROID_KEY_ALIAS`         | Alias de la clave (`clio-release`) |
+| `CLIO_ANDROID_KEY_PASSWORD`      | Contraseña de la clave             |
+
+Sin `CLIO_ANDROID_KEYSTORE_PATH` el release se firma con la clave de debug, así
+que los builds locales siguen funcionando sin secretos. Para firmar en local
+con la clave real:
+
+```bash
+set -a; . ~/.config/clio-reader-android/signing.env; set +a
+cd apps/mobile/android && ./gradlew assembleRelease
+```
+
+> **El keystore de release no se puede perder.** Android solo instala
+> actualizaciones firmadas con la misma clave: sin ella, cada tester tendría que
+> desinstalar (y perder sus datos). Guarda una copia de
+> `~/.config/clio-reader-android/` fuera del equipo (gestor de contraseñas o
+> almacenamiento cifrado). Nunca se commitea.
+
+### 6.1 CI: APK en la GitHub Release
+
+`release.yml` → job `build-android` (en paralelo a Linux y Windows):
+
+1. Comprueba que existen los 4 secretos de firma (falla con un mensaje claro si no).
+2. Fija la versión de la release en `app.json` (`scripts/set-version.mjs`:
+   `versionCode = MAJOR·10⁶ + MINOR·10³ + PATCH`, siempre creciente).
+3. `pnpm build` + `build:reader` (genera `assets/reader.html`).
+4. `expo prebuild --platform android` (aplica el plugin de firma).
+5. `./gradlew assembleRelease` con el keystore restaurado desde el secreto.
+6. `apksigner verify` y falla si el APK quedó con la clave de debug.
+7. Sube `Clio-Reader-<versión>.apk`; `publish` lo añade a la release y a
+   `SHA256SUMS.txt`.
+
+Secretos del repositorio (Settings → Secrets and variables → Actions → Secrets):
+
+| Secreto                     | Valor                                                            |
+| --------------------------- | ---------------------------------------------------------------- |
+| `ANDROID_KEYSTORE_BASE64`   | `base64 -w0 ~/.config/clio-reader-android/clio-release.keystore` |
+| `ANDROID_KEYSTORE_PASSWORD` | `CLIO_ANDROID_KEYSTORE_PASSWORD` de `signing.env`                |
+| `ANDROID_KEY_ALIAS`         | `clio-release`                                                   |
+| `ANDROID_KEY_PASSWORD`      | `CLIO_ANDROID_KEY_PASSWORD` de `signing.env`                     |
+
+Variable opcional (Variables, no secreta): `FEEDBACK_API_URL`, que el build pasa
+como `EXPO_PUBLIC_FEEDBACK_API_URL` para cuando mobile sincronice feedback.
 
 > Recuerda regenerar `reader.html` (§3) **antes** de cada build de release, o el
 > lector quedará con la versión antigua embebida.

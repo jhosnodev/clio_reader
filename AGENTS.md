@@ -511,12 +511,12 @@ pnpm --filter @clio-reader/desktop generate-icons
 
 ### CI (GitHub Actions)
 
-| Workflow           | Trigger                              | Qué ejecuta                                                                       |
-| ------------------ | ------------------------------------ | --------------------------------------------------------------------------------- |
-| `ci.yml`           | push a `main` + PR + `workflow_call` | format, lint, type-check y tests (gate obligatorio)                               |
-| `build-checks.yml` | PR (paths de `apps/desktop/**`)      | `build:linux` + `build:win` (sin artefactos)                                      |
-| `release.yml`      | push a `main` + manual               | `ci.yml` → versión + notas → builds Linux/Windows → GitHub Release con SHA256SUMS |
-| `pages.yml`        | push a `main` (`site/**`) + manual   | Página de descargas en GitHub Pages                                               |
+| Workflow           | Trigger                              | Qué ejecuta                                                                                             |
+| ------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `ci.yml`           | push a `main` + PR + `workflow_call` | format, lint, type-check y tests (gate obligatorio)                                                     |
+| `build-checks.yml` | PR (paths de `apps/desktop/**`)      | `build:linux` + `build:win` (sin artefactos)                                                            |
+| `release.yml`      | push a `main` + manual               | `ci.yml` → versión + notas → builds Linux/Windows/Android (APK firmado) → GitHub Release con SHA256SUMS |
+| `pages.yml`        | push a `main` (`site/**`) + manual   | Página de descargas en GitHub Pages                                                                     |
 
 ### Aplicación mobile (Android)
 
@@ -800,6 +800,9 @@ estado desktop/mobile, brecha, entorno Android y plan de trabajo).
       filtro por libro y orden por posición (`annotationPositionKey` de
       `@clio-reader/annotations`), importar varios archivos o una carpeta (SAF)
       con progreso y rechazo de archivos ilegibles
+- [x] CI de Android: job `build-android` en `release.yml` (prebuild + APK firmado
+      con keystore de release vía plugin `release-signing.cjs`) publicado en la
+      GitHub Release; secretos y pasos en spec 15 §6.1
 - [ ] Validar en dispositivo: memoria de archivos grandes, carga `file://`
       (ver riesgos en la spec; worker PDF ya validado ✅)
 - [ ] Retomar resto de Etapa 3 (feedback) cuando aplique

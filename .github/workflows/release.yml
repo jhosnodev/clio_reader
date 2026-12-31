@@ -220,9 +220,117 @@ jobs:
           path: apps/desktop/release/*.exe
           if-no-files-found: error
 
+  build-android:
+    name: Build Android
+    needs: [validate, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Comprobar secretos de firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "$KEYSTORE_BASE64" ] || missing+=(ANDROID_KEYSTORE_BASE64)
+          [ -n "$KEYSTORE_PASSWORD" ] || missing+=(ANDROID_KEYSTORE_PASSWORD)
+          [ -n "$KEY_ALIAS" ] || missing+=(ANDROID_KEY_ALIAS)
+          [ -n "$KEY_PASSWORD" ] || missing+=(ANDROID_KEY_PASSWORD)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "Faltan secretos de firma Android: ${missing[*]}"
+            echo "Ver documentation/features/15-guia-android-testing-deploy.md (CI de Android)."
+            exit 1
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Usar JDK 17 del runner
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fijar versión
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/next-version.mjs --set "$VERSION" --write
+          node apps/mobile/scripts/set-version.mjs "$VERSION"
+
+      - name: Build paquetes y reader mobile
+        run: |
+          set -euo pipefail
+          pnpm build
+          pnpm --filter @clio-reader/mobile build:reader
+          test -s apps/mobile/assets/reader.html
+
+      - name: Generar proyecto Android (expo prebuild)
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Restaurar keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/clio-release.keystore"
+          test -s "$RUNNER_TEMP/clio-release.keystore"
+
+      - name: Build APK firmado
+        working-directory: apps/mobile/android
+        env:
+          CLIO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CLIO_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CLIO_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPO_PUBLIC_FEEDBACK_API_URL: ${{ vars.FEEDBACK_API_URL }}
+        run: |
+          set -euo pipefail
+          export CLIO_ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/clio-release.keystore"
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verificar firma y renombrar
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          if grep -q "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then
+            echo "El APK quedó firmado con la clave de debug."
+            exit 1
+          fi
+          mkdir -p dist-android
+          cp "$apk" "dist-android/Clio-Reader-$VERSION.apk"
+          rm -f "$RUNNER_TEMP/clio-release.keystore"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: clio-reader-android
+          path: dist-android/*.apk
+          if-no-files-found: error
+
   publish:
     name: Publish release
-    needs: [validate, prepare, build-linux, build-windows]
+    needs: [validate, prepare, build-linux, build-windows, build-android]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -266,9 +374,9 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=(dist/*.AppImage dist/*.deb dist/*.exe)
-          if [ ${#files[@]} -lt 3 ]; then
-            echo "Se esperaban AppImage, deb y exe; hay ${#files[@]}:"
+          files=(dist/*.AppImage dist/*.deb dist/*.exe dist/*.apk)
+          if [ ${#files[@]} -lt 4 ]; then
+            echo "Se esperaban AppImage, deb, exe y apk; hay ${#files[@]}:"
             ls -la dist
             exit 1
           fi
@@ -281,13 +389,13 @@ jobs:
           done
           (
             cd dist
-            for file in *.AppImage *.deb *.exe; do
+            for file in *.AppImage *.deb *.exe *.apk; do
               normalized=${file// /\.}
               if [ "$file" != "$normalized" ]; then
                 mv -- "$file" "$normalized"
               fi
             done
-            sha256sum ./*.AppImage ./*.deb ./*.exe | sed 's| \./| |' > SHA256SUMS.txt
+            sha256sum ./*.AppImage ./*.deb ./*.exe ./*.apk | sed 's| \./| |' > SHA256SUMS.txt
             cat SHA256SUMS.txt
           )
 
@@ -309,7 +417,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release create "$TAG" \
-            dist/*.AppImage dist/*.deb dist/*.exe dist/SHA256SUMS.txt \
+            dist/*.AppImage dist/*.deb dist/*.exe dist/*.apk dist/SHA256SUMS.txt \
             --verify-tag \
             --title "Clio Reader $TAG" \
             --notes-file notes/RELEASE_NOTES.md
