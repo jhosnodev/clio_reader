@@ -28,6 +28,7 @@ import {
   type ReaderLocator,
   type TextAnchor,
 } from '@clio-reader/domain';
+import { iconSvg } from '@clio-reader/icons';
 import { highlightRegistryName, locatorsEqual } from '@clio-reader/annotations';
 import { EpubReaderAdapter } from '@clio-reader/reader-epub';
 import { PdfReaderAdapter } from '@clio-reader/reader-pdf';
@@ -43,6 +44,7 @@ import {
   webviewFontFor,
   webviewThemeFor,
 } from './reader-prefs';
+import { mountIcons, paintStars, setIcon, starIcon } from './reader-icons';
 import { createProgressBar } from './reader-progress-controller';
 import { createWheelPager, scrollCommandForKey, wheelDeltaPx } from './reader-scroll';
 import type { ProgressBarController } from './reader-progress-controller';
@@ -1976,10 +1978,16 @@ function findBookmarkAtCurrentPosition(): ReaderBookmarkView | null {
   );
 }
 
-function refreshBookmarkButton(): void {
+function showBookmarkState(marked: boolean): void {
   const markBtn = document.getElementById('r-mark');
   if (!markBtn) return;
-  markBtn.classList.toggle('on', findBookmarkAtCurrentPosition() !== null);
+  markBtn.classList.toggle('on', marked);
+  const icon = markBtn.querySelector('[data-icon]');
+  if (icon) setIcon(icon, marked ? 'bookmark-filled' : 'bookmark');
+}
+
+function refreshBookmarkButton(): void {
+  showBookmarkState(findBookmarkAtCurrentPosition() !== null);
 }
 
 function enqueueBookmark(payload: { locator: string; label?: string }): void {
@@ -2007,7 +2015,7 @@ function setupBookmark(): void {
     if (existing) {
       enqueueBookmarkDelete(existing.id);
       currentBookmarks = currentBookmarks.filter((b) => b.id !== existing.id);
-      markBtn.classList.remove('on');
+      showBookmarkState(false);
       showToast(t('reader.bookmark.removed'));
       return;
     }
@@ -2019,7 +2027,7 @@ function setupBookmark(): void {
       createdAt: Date.now(),
     };
     currentBookmarks = [...currentBookmarks, optimistic];
-    markBtn.classList.add('on');
+    showBookmarkState(true);
     showToast(t('reader.bookmark.added'));
   });
 
@@ -2457,7 +2465,6 @@ function renderInfoPanel(metadata: {
   if (!panel) return;
 
   const rankValue = metadata.rank ?? 0;
-  const gradId = `reader-half-star`;
 
   const authorLast = metadata.author ? (metadata.author.split(' ').pop() ?? '') : '';
   const glyphs = ['Η', 'Θ', 'Β', 'Α', 'C', '∞', 'H', '⁂', 'Μ', '❦', 'G', 'B', 'Σ', 'Ω', 'Δ', 'Φ'];
@@ -2495,25 +2502,11 @@ function renderInfoPanel(metadata: {
       ${metadata.author ? `<p class="info-author">${escapeHtml(metadata.author)}</p>` : ''}
       <p class="info-format">${t('reader.info.format', { format: metadata.format.toUpperCase() })}</p>
       <div class="info-rating">
-        <svg width="0" height="0" style="position:absolute">
-          <defs>
-            <linearGradient id="${gradId}">
-              <stop offset="50%" stop-color="var(--gold)" />
-              <stop offset="50%" stop-color="var(--line)" />
-            </linearGradient>
-          </defs>
-        </svg>
         <div class="info-stars" role="radiogroup" aria-label="${t('reader.info.ratingAria')}" data-rank="${rankValue}">
           ${[1, 2, 3, 4, 5]
             .map((s) => {
-              const isHalf = rankValue >= s - 0.5 && rankValue < s;
-              const isFull = rankValue >= s;
-              const fillClass = isFull ? 'star-full' : isHalf ? 'star-half' : 'star-empty';
-              return `<span class="star-btn ${fillClass}" data-star="${s}" role="radio" aria-checked="${isFull || isHalf}" aria-label="${tp('reader.info.star', s, { count: s })}">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="${isFull ? 'var(--gold)' : isHalf ? `url(#${gradId})` : 'var(--line)'}" stroke="none">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-              </svg>
-            </span>`;
+              const icon = starIcon(s, rankValue);
+              return `<span class="star-btn" data-star="${s}" data-icon="${icon}" role="radio" aria-checked="${icon !== 'star-empty'}" aria-label="${tp('reader.info.star', s, { count: s })}">${iconSvg(icon)}</span>`;
             })
             .join('')}
         </div>
@@ -2529,30 +2522,15 @@ function renderInfoPanel(metadata: {
     console.log('__clio_rank__' + JSON.stringify({ rank: newRank }));
   };
 
-  const paintStars = (displayRank: number): void => {
-    starsContainer.querySelectorAll('.star-btn').forEach((btn) => {
-      const s = Number((btn as HTMLElement).dataset.star);
-      const isHalf = displayRank >= s - 0.5 && displayRank < s;
-      const isFull = displayRank >= s;
-      btn.classList.toggle('star-full', isFull);
-      btn.classList.toggle('star-half', isHalf && !isFull);
-      btn.classList.toggle('star-empty', !isFull && !isHalf);
-      const svg = btn.querySelector('svg');
-      if (svg) {
-        svg.setAttribute(
-          'fill',
-          isFull ? 'var(--gold)' : isHalf ? `url(#${gradId})` : 'var(--line)',
-        );
-      }
-      btn.setAttribute('aria-checked', String(isFull || isHalf));
-    });
+  const showRank = (displayRank: number): void => {
+    paintStars(starsContainer, displayRank);
     const rankValueEl = panel.querySelector('.info-rank-value');
     if (rankValueEl) rankValueEl.textContent = displayRank > 0 ? String(displayRank) : '';
   };
 
   const commitRank = (newRank: number): void => {
     starsContainer.setAttribute('data-rank', String(newRank));
-    paintStars(newRank);
+    showRank(newRank);
     sendRankToHost(newRank);
   };
 
@@ -2564,12 +2542,12 @@ function renderInfoPanel(metadata: {
     const x = me.clientX - rect.left;
     const starIndex = Number((target as HTMLElement).dataset.star);
     const hoverRank = x < rect.width / 2 ? starIndex - 0.5 : starIndex;
-    paintStars(hoverRank);
+    showRank(hoverRank);
   });
 
   starsContainer.addEventListener('mouseleave', () => {
     const current = Number(starsContainer.getAttribute('data-rank')) || 0;
-    paintStars(current);
+    showRank(current);
   });
 
   starsContainer.addEventListener('click', (e: Event) => {
@@ -2596,17 +2574,11 @@ function anchorStartOf(locator: ReaderLocator): number {
     : Number.MAX_SAFE_INTEGER;
 }
 
-const NOTE_ACTION_ICONS = {
-  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
-  delete:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
-} as const;
-
 function noteActionsHtml(n: ReaderNoteView): string {
   return `
       <div class="note-actions">
-        <button class="note-edit" data-note-id="${n.id}" data-note-body="${escapeHtml(n.body)}" title="${t('reader.note.edit')}" aria-label="${t('reader.note.edit')}">${NOTE_ACTION_ICONS.edit}</button>
-        <button class="note-delete" data-note-id="${n.id}" title="${t('reader.note.delete')}" aria-label="${t('reader.note.delete')}">${NOTE_ACTION_ICONS.delete}</button>
+        <button class="note-edit" data-note-id="${n.id}" data-note-body="${escapeHtml(n.body)}" title="${t('reader.note.edit')}" aria-label="${t('reader.note.edit')}">${iconSvg('quill')}</button>
+        <button class="note-delete" data-note-id="${n.id}" title="${t('reader.note.delete')}" aria-label="${t('reader.note.delete')}">${iconSvg('trash')}</button>
       </div>`;
 }
 
@@ -2685,9 +2657,7 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
       </div>
       ${h.selectedText ? `<div class="nquote">“${escapeHtml(h.selectedText)}”</div>` : ''}
       <div class="note-actions">
-        <button class="hl-delete" data-hl-id="${h.id}" title="${t('reader.highlight.delete')}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </button>
+        <button class="hl-delete" data-hl-id="${h.id}" title="${t('reader.highlight.delete')}">${iconSvg('trash')}</button>
       </div>
     </div>
   `;
@@ -3411,23 +3381,7 @@ async function main(): Promise<void> {
       const starsContainer = panel.querySelector('.info-stars');
       if (!starsContainer) return;
       starsContainer.setAttribute('data-rank', String(newRank));
-      const gradId = 'reader-half-star';
-      starsContainer.querySelectorAll('.star-btn').forEach((btn) => {
-        const s = Number((btn as HTMLElement).dataset.star);
-        const isHalf = newRank >= s - 0.5 && newRank < s;
-        const isFull = newRank >= s;
-        btn.classList.toggle('star-full', isFull);
-        btn.classList.toggle('star-half', isHalf && !isFull);
-        btn.classList.toggle('star-empty', !isFull && !isHalf);
-        const svg = btn.querySelector('svg');
-        if (svg) {
-          svg.setAttribute(
-            'fill',
-            isFull ? 'var(--gold)' : isHalf ? `url(#${gradId})` : 'var(--line)',
-          );
-        }
-        btn.setAttribute('aria-checked', String(isFull || isHalf));
-      });
+      paintStars(starsContainer, newRank);
       const rankValueEl = panel.querySelector('.info-rank-value');
       if (rankValueEl) rankValueEl.textContent = newRank > 0 ? String(newRank) : '';
     };
@@ -3522,5 +3476,6 @@ function setupErrorActions(): void {
   }
 }
 
+mountIcons(document);
 setupErrorActions();
 main();

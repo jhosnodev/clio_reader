@@ -16,16 +16,7 @@
           title="Volver a la biblioteca"
           data-i18n-title="reader.back"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
+          <i data-icon="back"></i>
         </button>
         <div class="r-title" id="r-title">
           <span id="r-book-title" data-i18n="reader.titlePlaceholder">Título</span
@@ -39,30 +30,10 @@
             title="Información"
             data-i18n-title="reader.panel.info"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v5M12 8h.01" />
-            </svg>
+            <i data-icon="info"></i>
           </button>
           <button class="r-btn" data-panel="toc" title="Índice" data-i18n-title="reader.panel.toc">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M8 6h12M8 12h12M8 18h12" />
-              <path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
-            </svg>
+            <i data-icon="toc"></i>
           </button>
           <button
             class="r-btn"
@@ -70,16 +41,7 @@
             title="Buscar en el documento"
             data-i18n-title="reader.panel.searchDoc"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
+            <i data-icon="search"></i>
           </button>
           <button
             class="r-btn"
@@ -87,18 +49,7 @@
             title="Notas"
             data-i18n-title="reader.panel.notes"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M4 5h16v11l-4 4H4z" />
-              <path d="M16 20v-4h4" />
-              <path d="M8 9h8M8 13h5" />
-            </svg>
+            <i data-icon="notes"></i>
           </button>
           <button
             class="r-btn"
@@ -106,16 +57,7 @@
             title="Añadir marcador"
             data-i18n-title="reader.bookmark.add"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M6 4h12v16l-6-4-6 4z" />
-            </svg>
+            <i data-icon="bookmark"></i>
           </button>
 
           <span class="r-sep"></span>
@@ -125,32 +67,10 @@
             title="Ajustes de lectura"
             data-i18n-title="reader.panel.settings"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-              <circle cx="16" cy="7" r="2.3" />
-              <circle cx="8" cy="17" r="2.3" />
-            </svg>
+            <i data-icon="settings"></i>
           </button>
           <button class="r-btn" id="r-zen" title="Modo Zen" data-i18n-title="reader.zen">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"
-              />
-            </svg>
+            <i data-icon="zen"></i>
           </button>
         </div>
       </header>
@@ -168,31 +88,13 @@
         data-i18n-title="reader.zenExit"
         data-i18n-aria="reader.zenExit"
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M18 6 6 18M6 6l12 12" />
-        </svg>
+        <i data-icon="close"></i>
       </button>
 
       <!-- navegación inferior -->
       <footer class="r-foot" id="r-foot">
         <button class="pg-btn" id="prev-page">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M15 6l-6 6 6 6" /></svg
-          ><span data-i18n="reader.prev">Anterior</span>
+          <i data-icon="back"></i><span data-i18n="reader.prev">Anterior</span>
         </button>
         <div class="r-progress">
           <div
@@ -213,16 +115,7 @@
         </div>
         <button class="pg-btn" id="next-page">
           <span data-i18n="reader.next">Siguiente</span>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M9 6l6 6-6 6" />
-          </svg>
+          <i data-icon="next"></i>
         </button>
       </footer>
 
@@ -292,17 +185,7 @@
           title="Añadir una nota"
           data-i18n-title="reader.addNote"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z" />
-            <path d="M13.5 6.5l3 3" />
-          </svg>
+          <i data-icon="quill"></i>
         </button>
         <button
           class="sel-act sel-danger"
@@ -311,22 +194,13 @@
           data-i18n-title="reader.deleteHighlight"
           hidden
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 10v7M14 10v7" />
-          </svg>
+          <i data-icon="trash"></i>
         </button>
       </div>
 
       <!-- toast -->
       <div class="toast" id="toast">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
+        <i data-icon="bookmark-filled"></i>
         <span id="toast-tx" data-i18n="reader.bookmark.added">Marcador añadido</span>
       </div>
 
@@ -336,15 +210,7 @@
         <div class="drawer-head">
           <h3 id="drawer-title" data-i18n="reader.panel.toc">Índice</h3>
           <button class="x" id="drawer-x">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
+            <i data-icon="close"></i>
           </button>
         </div>
         <div class="drawer-body">
@@ -353,16 +219,7 @@
           <!-- buscar -->
           <div class="panel" id="panel-search">
             <div class="dsearch">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
+              <i data-icon="search"></i>
               <input
                 id="doc-search"
                 placeholder="Buscar palabra o frase…"

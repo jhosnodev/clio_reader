@@ -181,9 +181,16 @@ button {
   transition: 0.16s var(--ease);
   position: relative;
 }
+[data-icon] {
+  display: contents;
+}
+.star-btn[data-icon] {
+  display: inline-flex;
+}
+
 .r-btn svg {
-  width: 19px;
-  height: 19px;
+  width: 32px;
+  height: 32px;
 }
 .r-btn:hover {
   opacity: 1;
@@ -419,8 +426,8 @@ button {
   transition: 0.2s var(--ease);
 }
 .zen-exit svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 .reader.zen .zen-exit {
   opacity: 0.5;
@@ -500,8 +507,8 @@ button {
   background: var(--chrome-hover);
 }
 .drawer-head .x svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .drawer-body {
@@ -614,6 +621,16 @@ button {
   padding: 3px;
   border-radius: 4px;
   transition: transform 0.1s;
+}
+.star-btn {
+  color: var(--gold);
+}
+.star-btn[data-icon='star-empty'] {
+  color: var(--chrome-fg-lo);
+}
+.star-btn svg {
+  width: 32px;
+  height: 32px;
 }
 .star-btn:hover {
   transform: scale(1.15);
@@ -912,8 +929,8 @@ button.sres {
 .note-edit svg,
 .note-delete svg,
 .hl-delete svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 .note.hl {
   border-left-color: var(--hl-color, var(--gold));
@@ -1008,8 +1025,8 @@ button.sres {
   background: color-mix(in srgb, var(--tx) 10%, transparent);
 }
 .sel-act svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 .sel-danger:hover {
   color: #f87171;
@@ -1229,8 +1246,8 @@ button.sres {
   transform: translateX(-50%) translateY(0);
 }
 .toast svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: var(--gold-bright);
 }
 
@@ -1295,6 +1312,17 @@ button.sres {
   .r-bar {
     gap: 4px;
     padding: 10px 8px;
+  }
+  .r-btn svg {
+    width: 24px;
+    height: 24px;
+  }
+  .r-foot {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+  .pg-btn {
+    padding-inline: 8px;
   }
   .r-title {
     flex: 1;
