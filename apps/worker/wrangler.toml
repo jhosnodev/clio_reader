@@ -5,7 +5,7 @@ compatibility_date = "2026-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "clio-feedback"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "4a5ff612-3a53-4209-91ce-bcf037ce1a6a"
 
 [vars]
 FEEDBACK_RATE_LIMIT_PER_INSTALLATION = "10"

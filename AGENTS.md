@@ -831,7 +831,9 @@ sin adjuntos v1, revisor manual, sin notificaciones v1 (spec §0.1).
 - [ ] Sync en mobile (Fase 2; hoy solo cola local `received`)
 - [x] Fase 2: Worker `apps/worker` (POST /feedback, D1, idempotencia, rate limit)
 - [x] Fase 2: transporte + sync cliente (`received` → `sent` / `closed`, backoff)
-- [ ] Fase 2: endpoint real desplegado (Wrangler + D1) y `VITE_FEEDBACK_API_URL`
+- [x] Fase 2: endpoint real desplegado (Worker `clio-feedback` + D1) y verificado E2E
+      desde desktop dev (`apps/desktop/.env.local`)
+- [ ] Fase 2: `VITE_FEEDBACK_API_URL` en el build de release (variable de repo en CI)
 - [ ] Fase 3: revisión/grupos + GitHub Issues
 - [ ] Fase 4: dashboards y notificaciones de seguimiento
 

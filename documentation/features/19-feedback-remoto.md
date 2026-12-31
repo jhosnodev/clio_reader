@@ -1,6 +1,6 @@
 # Feedback remoto y reporte de errores
 
-**Estado:** Guía de puesta en marcha — nada se envía todavía fuera del dispositivo
+**Estado:** Worker desplegado (`https://clio-feedback.jhosno-dev.workers.dev/feedback`) · desktop envía en desarrollo · falta CI y mobile
 **Relacionado:** [`16-clio-feedback-core.md`](16-clio-feedback-core.md) (spec de producto y fases)
 **Alcance:** Desktop (Electron), Mobile (Expo/Android) y `apps/worker` (Cloudflare Worker + D1)
 
@@ -11,16 +11,22 @@ installation ID aleatorio, retención de 180 días, sin adjuntos en v1.
 
 ## 1. Estado actual (30-12-2026)
 
-| Pieza                         | Desktop                                                         | Mobile                            |
-| ----------------------------- | --------------------------------------------------------------- | --------------------------------- |
-| Panel de feedback (UI + i18n) | ✅ Rail de biblioteca + `LoadErrorState`                        | ✅ `SettingsScreen` + `loadError` |
-| Cola local                    | ✅ SQLite (`feedback`)                                          | ✅ `LocalRepository` (schema v4)  |
-| Installation ID               | ✅ `crypto.randomUUID()` en `localStorage`                      | ✅ en `KeyValueStore`             |
-| Sync al servidor              | ⚠️ Código listo; apagado (sin `VITE_FEEDBACK_API_URL`)          | ❌ No existe                      |
-| Reporte de errores remoto     | ❌                                                              | ❌                                |
-| Worker `POST /feedback`       | ✅ Código + tests; ❌ no desplegado (`database_id` placeholder) |                                   |
+| Pieza                         | Desktop                                                                        | Mobile                            |
+| ----------------------------- | ------------------------------------------------------------------------------ | --------------------------------- |
+| Panel de feedback (UI + i18n) | ✅ Rail de biblioteca + `LoadErrorState`                                       | ✅ `SettingsScreen` + `loadError` |
+| Cola local                    | ✅ SQLite (`feedback`)                                                         | ✅ `LocalRepository` (schema v4)  |
+| Installation ID               | ✅ `crypto.randomUUID()` en `localStorage`                                     | ✅ en `KeyValueStore`             |
+| Sync al servidor              | ✅ Verificado E2E en dev (`.env.local`); ⚠️ falta la variable en CI            | ❌ No existe                      |
+| Reporte de errores remoto     | ❌                                                                             | ❌                                |
+| Worker `POST /feedback`       | ✅ Desplegado en `clio-feedback.jhosno-dev.workers.dev` con D1 `clio-feedback` |                                   |
 
-Hoy todo el feedback queda en estado `received` en el dispositivo.
+Desktop en desarrollo envía y marca `sent`. Los builds de release y mobile todavía dejan el
+feedback en `received` hasta completar los pasos 2 (CI) y 3.
+
+> **Bug corregido al verificar (30-12-2026):** `HttpFeedbackTransport` llamaba a `fetch`
+> como método propio (`this.fetchImpl(...)`); en navegador/Electron eso falla con
+> "Illegal invocation", se trataba como error reintentable y nada salía. Ahora envuelve el
+> `fetch` global; test de regresión en `packages/feedback/tests/transport.test.ts`.
 
 ## 2. Cómo viaja un feedback
 
@@ -199,8 +205,8 @@ cat files/clio-reader/clio-reader.state.json` (campo `feedback`).
 ## 9. Orden recomendado
 
 1. ~~B1 (CORS en el Worker)~~ ✅
-2. Paso 1: desplegar Worker + D1 y prueba de humo.
-3. Paso 2: `VITE_FEEDBACK_API_URL` local y en CI.
+2. ~~Paso 1: desplegar Worker + D1 y prueba de humo~~ ✅
+3. Paso 2: `VITE_FEEDBACK_API_URL` — local ✅, falta CI (`vars.FEEDBACK_API_URL`).
 4. Paso 3: sync en mobile.
 5. B3 (retención) y Nivel 1 de errores.
 6. Nivel 2 de errores solo si el feedback manual no basta.
