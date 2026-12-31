@@ -471,6 +471,8 @@ import { BrandIcon } from './BrandIcon';
 
 10. **Brand**: Usar `<BrandIcon color={palette.dark.gold} />` en vez de SVG inline.
 
+11. **Iconos**: usar `<Icon name="…" />` (o `data-icon` en `reader.html`), nunca SVG sueltos ni caracteres como `×` o `←`. Ver [`features/21-iconos.md`](features/21-iconos.md).
+
 ---
 
 ## 10. Referencias de diseño
