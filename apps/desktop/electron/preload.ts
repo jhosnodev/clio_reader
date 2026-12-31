@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+interface ObsidianState {
+  readonly folder: string | null;
+  readonly vault: string;
+  readonly error: string | null;
+}
+
 const electronAPI = {
   pickFile: (): Promise<Array<{ uri: string; name: string; filePath: string }> | null> => {
     return ipcRenderer.invoke('pick-file');
@@ -61,6 +67,38 @@ const electronAPI = {
   },
   removeAllListeners: (channel: string): void => {
     ipcRenderer.removeAllListeners(channel);
+  },
+
+  takeClioLink: (): Promise<{ bookId: string; annotationId?: string } | null> => {
+    return ipcRenderer.invoke('take-clio-link');
+  },
+
+  onClioLink: (callback: () => void): (() => void) => {
+    const listener = (): void => callback();
+    ipcRenderer.on('clio-link', listener);
+    return () => ipcRenderer.removeListener('clio-link', listener);
+  },
+
+  obsidian: {
+    getSettings: (): Promise<ObsidianState> => {
+      return ipcRenderer.invoke('obsidian:get-settings');
+    },
+
+    chooseFolder: (): Promise<ObsidianState> => {
+      return ipcRenderer.invoke('obsidian:choose-folder');
+    },
+
+    disable: (): Promise<ObsidianState> => {
+      return ipcRenderer.invoke('obsidian:disable');
+    },
+
+    setVault: (vault: string): Promise<ObsidianState> => {
+      return ipcRenderer.invoke('obsidian:set-vault', vault);
+    },
+
+    open: (bookId: string, annotationId: string): Promise<boolean> => {
+      return ipcRenderer.invoke('obsidian:open', bookId, annotationId);
+    },
   },
 
   getAppInfo: (): Promise<{ version: string; platform: string; osVersion: string }> => {

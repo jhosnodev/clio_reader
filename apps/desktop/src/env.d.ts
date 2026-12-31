@@ -1,5 +1,11 @@
 /// <reference types="vite/client" />
 
+interface ObsidianState {
+  readonly folder: string | null;
+  readonly vault: string;
+  readonly error: string | null;
+}
+
 interface ElectronAPI {
   pickFile(): Promise<Array<{ uri: string; name: string; filePath: string }> | null>;
   pickFolder(): Promise<string | null>;
@@ -21,6 +27,15 @@ interface ElectronAPI {
   }): Promise<{ filePath: string; content: string } | null>;
   removeAllListeners(channel: string): void;
   openExternal(url: string): Promise<boolean>;
+  takeClioLink(): Promise<{ bookId: string; annotationId?: string } | null>;
+  onClioLink(callback: () => void): () => void;
+  obsidian: {
+    getSettings(): Promise<ObsidianState>;
+    chooseFolder(): Promise<ObsidianState>;
+    disable(): Promise<ObsidianState>;
+    setVault(vault: string): Promise<ObsidianState>;
+    open(bookId: string, annotationId: string): Promise<boolean>;
+  };
   getAppInfo(): Promise<{ version: string; platform: string; osVersion: string }>;
   repo: {
     listBooks(): Promise<readonly unknown[]>;

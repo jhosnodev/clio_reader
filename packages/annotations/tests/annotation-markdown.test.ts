@@ -229,3 +229,24 @@ describe('exportAnnotationsToMarkdown readable part', () => {
     expect(result.notesImported).toBe(1);
   });
 });
+
+describe('nota del plugin de Obsidian', () => {
+  it('se puede importar y reconoce el libro', () => {
+    const md = [
+      '---',
+      'clio-book-id: "book-1"',
+      'clio-title: "Alicia"',
+      '---',
+      '> [!note] [Nota · abrir en Clio](clio://open?book=book-1&annotation=n1)',
+      '> Hola',
+      '',
+      '^clio-n1',
+      '',
+      '<!-- clio:index ["n1"] -->',
+      '<!-- clio:note {"id":"n1","bookId":"book-1","locator":{"format":"epub","href":"c1.xhtml"},"body":"Hola","createdAt":1,"updatedAt":1} -->',
+    ].join('\n');
+    const { result, meta } = importAnnotationsFromMarkdown(md, 'book-1');
+    expect(meta).toMatchObject({ bookId: 'book-1', bookTitle: 'Alicia' });
+    expect(result).toMatchObject({ notesImported: 1, skipped: 0, unresolved: 0 });
+  });
+});

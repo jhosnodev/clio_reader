@@ -46,7 +46,7 @@ import { PALETTES } from '../themes';
 import { BrandIcon } from './BrandIcon';
 import type { ImportNotice, ImportProgress } from '../App';
 import { useT } from '../i18n';
-import { GeneralNotesSection } from './GeneralNotesSection';
+import { GeneralNotesSection, OpenInObsidianIcon } from './GeneralNotesSection';
 import {
   annotationMarkdownLabels,
   formatDate,
@@ -1320,6 +1320,7 @@ function NotesView({
   const [highlights, setHighlights] = useState<readonly Highlight[]>([]);
   const [loading, setLoading] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
+  const [obsidianEnabled, setObsidianEnabled] = useState(false);
   const [notice, setNotice] = useState<{
     readonly kind: 'success' | 'warn' | 'error';
     readonly message: string;
@@ -1391,6 +1392,23 @@ function NotesView({
   const selectedBook = useMemo(
     () => books.find((b) => b.id === selectedBookId),
     [books, selectedBookId],
+  );
+
+  useEffect(() => {
+    window.electronAPI.obsidian
+      .getSettings()
+      .then((settings) => setObsidianEnabled(settings.folder !== null))
+      .catch((err) => console.error('Error leyendo los ajustes de Obsidian:', err));
+  }, []);
+
+  const handleOpenInObsidian = useCallback(
+    async (bookId: string, annotationId: string) => {
+      const opened = await window.electronAPI.obsidian
+        .open(bookId, annotationId)
+        .catch(() => false);
+      if (!opened) setNotice({ kind: 'error', message: t('obsidian.openFailed') });
+    },
+    [t],
   );
 
   const handleExportAnnotations = useCallback(async () => {
@@ -1690,6 +1708,11 @@ function NotesView({
           onCreate={handleCreateGeneralNote}
           onUpdate={handleUpdateGeneralNote}
           onDelete={handleDeleteGeneralNote}
+          onOpenInObsidian={
+            obsidianEnabled
+              ? (noteId) => void handleOpenInObsidian(selectedBook.id, noteId)
+              : undefined
+          }
         />
       )}
 
@@ -1769,6 +1792,16 @@ function NotesView({
                   </div>
                 </div>
               </div>
+              {obsidianEnabled && (
+                <button
+                  style={S.bookmarkDelete}
+                  onClick={() => void handleOpenInObsidian(item.bookId, item.id)}
+                  aria-label={t('obsidian.open')}
+                  title={t('obsidian.open')}
+                >
+                  <OpenInObsidianIcon />
+                </button>
+              )}
               <button
                 style={S.bookmarkDelete}
                 onClick={() => handleDeleteItem(item)}
@@ -1803,6 +1836,7 @@ function NotesView({
         onClose={() => setShowExportDialog(false)}
         onExportMarkdown={handleExportAnnotations}
         onImportMarkdown={handleImportAnnotations}
+        onObsidianChange={(settings) => setObsidianEnabled(settings.folder !== null)}
       />
     </div>
   );

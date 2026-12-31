@@ -4,12 +4,11 @@
 | --------------------------------- | ----------------------------------- |
 | **Nombre**                        | Plugin de Obsidian para Clio Reader |
 | **Fecha de creación**             | 10 de noviembre de 2026             |
-| **Fecha de última actualización** | 10 de noviembre de 2026             |
-| **Estado**                        | Feature futura — Etapa 2            |
-| **Versión del documento**         | 1.0.0                               |
+| **Fecha de última actualización** | 30 de diciembre de 2026             |
+| **Estado**                        | MVP implementado, sin publicar      |
+| **Versión del documento**         | 1.1.0                               |
 
-> Spec ligera. Se detalla al entrar en la Etapa 2 (ver
-> [`../00-vision-roadmap.md`](../00-vision-roadmap.md)).
+> Etapa 2 del roadmap de Clio Reader ([`../00-vision-roadmap.md`](../00-vision-roadmap.md)).
 
 ## Objetivo
 
@@ -69,3 +68,28 @@ de trabajo sin perder autonomía ni modificar sus hábitos fundamentales.
 3. Editar la nota en Obsidian y reimportar no duplica entradas ni pierde el ID.
 4. Un mismo conflicto detectado se resuelve con decisión explícita del usuario.
 5. El flujo completo funciona sin red.
+
+## Diseño del MVP
+
+```text
+Clio ──escribe──> carpeta de exportación ──lee──> plugin ──> una nota por libro
+Vault ── clio://open?book=…&annotation=… ──> Clio
+Clio ── obsidian://clio?book=…&annotation=…[&vault=…] ──> plugin
+```
+
+| Decisión               | Detalle                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| Origen de los datos    | Clio mantiene un Markdown F-008 (`version: 1`) por libro en una carpeta elegida por el usuario     |
+| Estructura en el vault | Una nota por libro, reconocida por `clio-book-id`; cada anotación acaba en `^clio-<id>`            |
+| Base de comparación    | El JSON de la última versión importada vive al final de la nota, en comentarios `clio:*`           |
+| Borradas en Obsidian   | `clio:index` recuerda los IDs importados para no volver a crearlas                                 |
+| Ediciones en Obsidian  | Se conservan allí; no vuelven a Clio                                                               |
+| Seguridad              | Los enlaces solo llevan IDs. Un libro no puede lanzar `obsidian://`: hay un canal propio para ello |
+
+En Clio: `apps/desktop/electron/annotations-exporter.ts`, `packages/annotations/src/deep-link.ts`
+y `apps/desktop/src/clio-link.ts`.
+
+### Límites conocidos
+
+- La identidad del libro es `bookId`: eliminar y reimportar un libro en Clio crea otra nota.
+- En Linux, `clio://` lo registra el `.deb`; un AppImage debe integrarse en el sistema.

@@ -64,7 +64,7 @@ Cada feature se implementará en un branch o cambio enfocado, con commits descri
 
 ### 3.5 Offline por defecto
 
-Toda la funcionalidad del MVP debe funcionar sin red. No se añadirá una API remota como atajo para persistir datos locales. Las interfaces de repositorio se diseñarán de modo que una implementación SaaS pueda añadirse en el futuro.
+Toda la funcionalidad del MVP debe funcionar sin red. No se añadirá una API remota como atajo para persistir datos locales. Las interfaces de repositorio se diseñarán de modo que una implementación remota pueda añadirse en el futuro.
 
 ## 4. Estructura de implementación
 
@@ -267,7 +267,7 @@ La documentación de usuario debe explicar importar, abrir, eliminar, localizar 
 | Archivos movidos o eliminados      | Hash opcional, estado `missing` y acción “localizar archivo” |
 | Módulo no compatible con Windows   | Adaptadores y spike temprano; no acoplar el dominio          |
 | Datos corruptos por cierre abrupto | Transacciones, debounce y recuperación de migraciones        |
-| Crecimiento de alcance por nube    | Mantener nube, perfiles y SaaS en `documentation/features`   |
+| Crecimiento de alcance por nube    | Mantener nube y perfiles en `documentation/features`         |
 | Regresiones entre plataformas      | CI más matriz manual Windows/Linux por release               |
 
 ## 10. Orden de ejecución resumido

@@ -7,7 +7,7 @@
  * - Explícito: Los datos fluyen de arriba hacia abajo via props
  */
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, type CSSProperties } from 'react';
 import { LibraryView } from './components/LibraryView';
 import { ReaderView } from './components/ReaderView';
 import { useAppLifecycle } from './bridges/lifecycle';
@@ -16,6 +16,7 @@ import { createDatabaseBridge } from './bridges/database';
 import { importBook, listBooks, removeBook, generateId } from '@clio-reader/library';
 import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode } from '@clio-reader/domain';
 import { detectBookFormat } from '@clio-reader/reader-core';
+import { followClioLink, type ReaderController } from './clio-link';
 import { extractBookMetadata, UnreadableBookError } from './import/book-metadata';
 import {
   applyTheme,
@@ -39,6 +40,8 @@ const repository = createDatabaseBridge();
    ========================================================================== */
 
 interface OpenBook {
+  /** Cambia en cada apertura para que el lector empiece de cero. */
+  readonly key: number;
   readonly id: string;
   readonly uri: string;
   readonly title: string;
@@ -88,6 +91,11 @@ export function App(): JSX.Element {
   const paletteHydratedRef = useRef(cachedPalette !== null);
 
   const isLoadingRef = useRef(false);
+  const openCountRef = useRef(0);
+  const openBookIdRef = useRef<string | null>(null);
+  openBookIdRef.current = openBook?.id ?? null;
+  const readerRef = useRef<ReaderController | null>(null);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
 
   useEffect(() => {
     applyTheme(paletteId, theme);
@@ -366,6 +374,7 @@ export function App(): JSX.Element {
     async (book: Book, initialLocator?: string) => {
       console.log('[openBook]', book.id, book.title);
       setOpenBook({
+        key: ++openCountRef.current,
         id: book.id,
         uri: book.uri,
         title: book.title,
@@ -378,6 +387,32 @@ export function App(): JSX.Element {
     },
     [repository],
   );
+
+  /* ----- Enlaces clio:// (desde Obsidian) ----- */
+  useEffect(() => {
+    const openLink = async (): Promise<void> => {
+      const link = await window.electronAPI.takeClioLink();
+      if (!link) return;
+      setLinkNotice(null);
+      await followClioLink(repository, link, {
+        openBookId: () => openBookIdRef.current,
+        reader: () => readerRef.current,
+        openBook: handleOpenBook,
+        notify: (key) => setLinkNotice(t(key)),
+      });
+    };
+    const handleLink = (): void => {
+      openLink().catch((err) => console.error('[clio-link] error abriendo el enlace:', err));
+    };
+    handleLink();
+    return window.electronAPI.onClioLink(handleLink);
+  }, [handleOpenBook, t]);
+
+  useEffect(() => {
+    if (!linkNotice) return;
+    const timer = setTimeout(() => setLinkNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [linkNotice]);
 
   const handleBookOpened = useCallback(async () => {
     if (!openBook) return;
@@ -429,47 +464,76 @@ export function App(): JSX.Element {
   );
 
   /* ----- Renderizado ----- */
+  const linkToast = linkNotice && (
+    <div style={linkToastStyle} role="status">
+      {linkNotice}
+    </div>
+  );
+
   if (openBook) {
     return (
-      <ReaderView
-        bookId={openBook.id}
-        fileUri={openBook.uri}
-        format={openBook.format}
-        title={openBook.title}
-        author={openBook.author}
-        coverImage={openBook.coverImage}
-        rank={openBook.rank}
-        initialLocator={openBook.initialLocator}
-        repository={repository}
-        paletteId={paletteId}
-        theme={theme}
-        onClose={handleCloseBook}
-        onOpened={handleBookOpened}
-        onSaveRank={handleSaveRankFromReader}
-      />
+      <>
+        <ReaderView
+          key={openBook.key}
+          controllerRef={readerRef}
+          bookId={openBook.id}
+          fileUri={openBook.uri}
+          format={openBook.format}
+          title={openBook.title}
+          author={openBook.author}
+          coverImage={openBook.coverImage}
+          rank={openBook.rank}
+          initialLocator={openBook.initialLocator}
+          repository={repository}
+          paletteId={paletteId}
+          theme={theme}
+          onClose={handleCloseBook}
+          onOpened={handleBookOpened}
+          onSaveRank={handleSaveRankFromReader}
+        />
+        {linkToast}
+      </>
     );
   }
 
   return (
-    <LibraryView
-      books={books}
-      theme={theme}
-      paletteId={paletteId}
-      palette={getPalette(paletteId)}
-      repository={repository}
-      importProgress={importProgress}
-      importNotice={importNotice}
-      onDismissImportNotice={() => setImportNotice(null)}
-      locale={locale}
-      onToggleTheme={toggleTheme}
-      onSetPalette={setPalette}
-      onSetLocale={handleSetLocale}
-      onOpenBook={handleOpenBook}
-      onImportBook={handleImportBook}
-      onImportFiles={handleImportFiles}
-      onImportFolder={handleImportFolder}
-      onRemoveBook={handleRemoveBook}
-      onLoadBooks={loadBooks}
-    />
+    <>
+      <LibraryView
+        books={books}
+        theme={theme}
+        paletteId={paletteId}
+        palette={getPalette(paletteId)}
+        repository={repository}
+        importProgress={importProgress}
+        importNotice={importNotice}
+        onDismissImportNotice={() => setImportNotice(null)}
+        locale={locale}
+        onToggleTheme={toggleTheme}
+        onSetPalette={setPalette}
+        onSetLocale={handleSetLocale}
+        onOpenBook={handleOpenBook}
+        onImportBook={handleImportBook}
+        onImportFiles={handleImportFiles}
+        onImportFolder={handleImportFolder}
+        onRemoveBook={handleRemoveBook}
+        onLoadBooks={loadBooks}
+      />
+      {linkToast}
+    </>
   );
 }
+
+const linkToastStyle: CSSProperties = {
+  position: 'fixed',
+  bottom: 24,
+  left: '50%',
+  transform: 'translateX(-50%)',
+  zIndex: 1000,
+  maxWidth: '80%',
+  padding: '10px 16px',
+  borderRadius: 8,
+  background: 'var(--ink-850)',
+  border: '1px solid var(--gold-dim)',
+  color: 'var(--tx)',
+  fontSize: 14,
+};

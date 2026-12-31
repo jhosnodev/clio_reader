@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useT } from '../i18n';
+import { ObsidianSettingsSection } from './ObsidianSettingsSection';
 
 interface NotesExportDialogProps {
   readonly open: boolean;
   readonly bookTitle: string;
   readonly onExportMarkdown: () => void;
   readonly onImportMarkdown: () => void;
+  readonly onObsidianChange: (settings: ObsidianState) => void;
   readonly onClose: () => void;
 }
 
@@ -14,6 +16,7 @@ export function NotesExportDialog({
   bookTitle,
   onExportMarkdown,
   onImportMarkdown,
+  onObsidianChange,
   onClose,
 }: NotesExportDialogProps): JSX.Element | null {
   const { t } = useT();
@@ -60,6 +63,7 @@ export function NotesExportDialog({
             {exporting ? t('export.exporting') : t('export.exportMd')}
           </button>
         </div>
+        <ObsidianSettingsSection onChange={onObsidianChange} />
       </div>
     </div>
   );

@@ -531,6 +531,9 @@ El lector tiene su propio set de controles; usar los mismos tokens (`var(--gold)
 
 ### Márgenes (slider)
 
+> Rangos y pasos de todas las preferencias del lector:
+> [`08-rangos-preferencias-lector.md`](08-rangos-preferencias-lector.md).
+
 - Rango **8 – 120 px**, paso **2**, default **48**
 - Constantes: `MIN_READER_MARGIN` / `MAX_READER_MARGIN` / `DEFAULT_READER_MARGIN` en `packages/domain`
 - Persiste en `ReaderPreferences.margin` (SQLite lo guarda como texto numérico; los valores legacy `compact`/`comfortable`/`wide` migran a 16/48/96)

@@ -23,6 +23,8 @@
 > **Etapa 1 Desktop (actual)** → **Etapa 2 Plugin Obsidian (F-010)** → **Etapa 3 Android**
 > (Fase 9, base construida; alcance ampliado con notas y marcadores). MVP solo
 > Desktop (Windows/Linux); sin sincronización hasta validar necesidad.
+> El MVP del plugin está implementado, sin publicar, en el repo
+> [`clio_plugin`](https://github.com/jhosnodev/clio_plugin); ver §19.
 
 ## 2. Arquitectura
 
@@ -64,7 +66,7 @@ Electron/Windows o Expo/Android
 - **Language**: TypeScript (modo estricto)
 - **Desktop**: Electron + React
 - **Mobile**: Expo + React Native
-- **Testing**: Vitest
+- **Testing**: Vitest (happy-dom para componentes React)
 - **Linting**: ESLint + Prettier
 - **DB local**: better-sqlite3
 
@@ -464,11 +466,14 @@ interface PersistenceState {
 
 ## 12. Validaciones y rangos
 
+Detalle completo (pasos de UI, normalización, px de letra, colores, `rank`):
+[`documentation/08-rangos-preferencias-lector.md`](documentation/08-rangos-preferencias-lector.md).
+
 | Campo              | Rango válido                  | Default |
 | ------------------ | ----------------------------- | ------- |
 | `fontScale`        | 0.8 – 2.0                     | 1.0     |
 | `lineHeight`       | 1.0 – 2.5                     | 1.5     |
-| `theme`            | light, dark, sepia, custom    | dark    |
+| `theme`            | light, dark, sepia, custom    | light   |
 | `fontFamily`       | system, serif, sans, dyslexic | system  |
 | `margin`           | 8 – 120 px                    | 48      |
 | `readingDirection` | ltr, rtl                      | ltr     |
@@ -476,6 +481,7 @@ interface PersistenceState {
 
 ### Colores
 
+- Dominio: solo hexadecimal (`#rgb` … `#rrggbbaa`)
 - Usar CSS vars (`var(--gold)`, `var(--tx-lo)`, etc.)
 - Colores hardcoded solo en definiciones de temas
 - Validar contraste mínimo WCAG AA (4.5:1)
@@ -553,6 +559,8 @@ Notas:
 - **Unitarias**: Reglas puras y adaptadores aislados (`src/feature.test.ts` junto a `src/feature.ts`)
 - **Integración**: Flujos importar → abrir → leer → guardar → cerrar → reanudar (`tests/` de cada paquete, p. ej. `packages/library/tests/`)
 - **Contrato**: Todos los adaptadores cumplen `ReaderAdapter`
+- **Componentes React (desktop)**: `src/**/*.test.tsx` con `// @vitest-environment happy-dom` en la primera línea (p. ej. `ObsidianSettingsSection.test.tsx`)
+- **Proceso principal (desktop)**: la lógica va en módulos aparte de `main.ts`, con su test en `electron/*.test.ts` (p. ej. `annotations-exporter.ts`)
 - **End-to-end**: Flujos críticos en Windows/Linux (Etapa 1); Android en Etapa 3
 
 ### Test doubles
@@ -649,6 +657,7 @@ test: add integration tests for progress persistence
 | `documentation/05-plan-implementacion.md`          | Plan de implementación por fases     |
 | `documentation/06-desarrollo-local.md`             | Guía de desarrollo local             |
 | `documentation/07-flujo-webview.md`                | Flujo de comunicación con la WebView |
+| `documentation/08-rangos-preferencias-lector.md`   | Rangos válidos de preferencias       |
 | `documentation/STYLE-GUIDE.md`                     | Guía de estilos y tokens de diseño   |
 | `documentation/diseño-de-DB.md`                    | Esquema SQLite, FTS5 y rutas         |
 | `documentation/diseño-de-DB-uso.md`                | Guía para ampliar el esquema         |
@@ -669,7 +678,6 @@ test: add integration tests for progress persistence
 | ----------------------------- | ----------------------------------------------------------------- |
 | Compartir metadata            | `documentation/features/01-compartir-metadata-data.md`            |
 | Sincronización nube           | `documentation/features/02-sincronizacion-nube.md`                |
-| Arquitectura SaaS             | `documentation/features/03-arquitectura-saas.md`                  |
 | Otras plataformas             | `documentation/features/04-otras-plataformas.md`                  |
 | Lectura Markdown              | `documentation/features/05-lectura-markdown.md`                   |
 | Skill portabilidad            | `documentation/features/06-skill-portabilidad-plataformas.md`     |
@@ -703,8 +711,30 @@ test: add integration tests for progress persistence
 ### Obsidian (Etapa 2)
 
 - **Runtime**: plugin de Obsidian (Desktop), F-010
+- **Estado**: MVP implementado, sin publicar. Código en [`clio_plugin`](https://github.com/jhosnodev/clio_plugin)
 - **Alcanza**: notas/resaltados al vault, deep links, IDs estables
 - **Spec**: `documentation/features/18-plugin-obsidian.md`
+
+Lo que aporta este repo:
+
+| Pieza                                                    | Dónde                                                             |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| Exportación automática, un Markdown F-008 por libro      | `apps/desktop/electron/annotations-exporter.ts`                   |
+| Enlaces `clio://open?book=…&annotation=…` (solo IDs)     | `packages/annotations/src/deep-link.ts`                           |
+| Abrir el enlace, guardando antes lo pendiente del lector | `apps/desktop/src/clio-link.ts`                                   |
+| Ajustes (carpeta y vault), guardados en `obsidian.json`  | `apps/desktop/src/components/ObsidianSettingsSection.tsx`         |
+| Registro del protocolo                                   | Linux: `electron-builder.yml`; Windows: `main.ts` (app instalada) |
+
+Reglas:
+
+- **El Markdown F-008 es un contrato con el plugin**, que tiene su propio parser.
+  Un cambio incompatible exige subir `version` y actualizar antes `clio_plugin`.
+- Todo handler IPC nuevo que modifique anotaciones debe llamar a
+  `exporter?.schedule(bookId)`; si no, el cambio no llega a Obsidian.
+- No añadir `obsidian:` a `isAllowedExternalUrl`: un libro podría lanzarlo.
+  Obsidian se abre solo por el canal `obsidian:open`.
+- `electron/preload.ts` y `electron/preload.cjs` se editan a la vez: el build
+  copia el `.cjs`.
 
 ### Android (Etapa 3, base construida)
 
@@ -735,7 +765,7 @@ test: add integration tests for progress persistence
 - [x] Guardar progreso con debounce y al cerrar/suspender
 - [x] Settings globales al iniciar (carga + guardado)
 - [ ] Settings por libro desde la UI (infraestructura existe: `getBookPreferences`; falta pantalla de escritura)
-- [ ] Documentar rangos válidos de colores, escalas, márgenes, tamaños (viven en `AGENTS.md` §12; falta moverlos a `documentation/`)
+- [x] Documentar rangos válidos de colores, escalas, márgenes, tamaños (`documentation/08-rangos-preferencias-lector.md`)
 
 ### Fase 8 — En beta (feedback pendiente; mejoras siguientes)
 
@@ -849,14 +879,13 @@ sin adjuntos v1, revisor manual, sin notificaciones v1 (spec §0.1).
 | ----- | --------------------------- | ---------------------------------------- |
 | F-001 | Compartir/exportar metadata | `features/01-compartir-metadata-data.md` |
 | F-002 | Sincronización nube         | `features/02-sincronizacion-nube.md`     |
-| F-003 | Arquitectura SaaS           | `features/03-arquitectura-saas.md`       |
 | F-004 | Otras plataformas           | `features/04-otras-plataformas.md`       |
 | F-006 | Preferencias por libro      | `features/12-preferencias-por-libro.md`  |
 | F-007 | Resaltado en PDF            | `04-features-futuros.md`                 |
-| F-010 | Plugin Obsidian (Etapa 2)   | `features/18-plugin-obsidian.md`         |
 | F-011 | IA sobre las notas          | `04-features-futuros.md` (horizonte)     |
 
 > F-005 (lectura Markdown) y F-008 (exportar/importar anotaciones) ya están implementadas.
+> F-010 (plugin de Obsidian) tiene el MVP implementado, sin publicar; ver §19.
 
 ## 21. Internacionalización (i18n)
 

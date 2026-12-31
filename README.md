@@ -22,13 +22,13 @@ Clio Reader es la base de **Knowledge Core**: un ecosistema local-first de lectu
 - **Lector personalizable**: Paletas de color, modo oscuro/claro, tipografía, tamaño de letra, interlineado y **márgenes con slider** (8–120 px)
 - **Modo Zen**: Oculta los cintillos y expande la página a todo el ancho
 - **Anotaciones**: Notas ancladas al texto, **resaltado con 6 colores** (EPUB/MD) y vista "Notas y resaltados" en la biblioteca
-- **Exportar/importar anotaciones**: Notas y resaltados por libro como Markdown
+- **Marcadores**: Se crean y se quitan desde el lector, con su propia vista en la biblioteca
+- **Exportar/importar anotaciones**: Notas, resaltados y marcadores por libro como Markdown
+- **Conexión con Obsidian** (desktop): tus anotaciones se mantienen al día en el vault, con enlaces en ambos sentidos
 - **Persistencia**: Progreso de lectura y preferencias guardados localmente (SQLite en desktop, JSON en mobile)
 - **Sin DRM**: Acceso completo a tus archivos sin restricciones
 
-> Los **marcadores** (bookmark) están implementados en dominio/persistencia pero deshabilitados en la UI hasta completar su CRUD desde el lector.
-
-> **Pendiente (Etapa 1)**: exportación/importación completa de biblioteca y conocimiento como **JSON** (F-001); hoy existe el corte de notas/resaltados a Markdown.
+> **Pendiente (Etapa 1)**: exportación/importación completa de biblioteca y conocimiento como **JSON** (F-001); hoy existe el corte de anotaciones a Markdown.
 
 ## Formatos soportados
 
@@ -38,6 +38,20 @@ Clio Reader es la base de **Knowledge Core**: un ecosistema local-first de lectu
 | `.pdf`  | Documentos PDF                    |
 | `.cbz`  | Cómics comprimidos (imágenes ZIP) |
 | `.md`   | Documentos Markdown               |
+
+## Conectar con Obsidian
+
+Disponible en desktop. Requiere el [plugin de Clio Reader para Obsidian](https://github.com/jhosnodev/clio_plugin), cuyo README explica cómo instalarlo.
+
+1. En Clio, abre **Notas y resaltados → Exportar / Importar** y, en la sección **Obsidian**, elige una carpeta. Mejor fuera del vault.
+2. Elige la misma carpeta en los ajustes del plugin.
+3. Si usas varios vaults, escribe en Clio el nombre del que tiene el plugin.
+
+Clio guarda ahí un archivo Markdown por libro cada vez que cambian tus anotaciones. Desde cada nota o resaltado puedes pulsar **Abrir en Obsidian**, y desde Obsidian volver al punto exacto del libro.
+
+Todo ocurre en tu equipo, sin red. Lo que edites en Obsidian se queda allí: no modifica Clio.
+
+> En Linux, los enlaces hacia Clio funcionan con el paquete `.deb`. Con AppImage hay que integrar la aplicación en el sistema.
 
 ## Descargas
 
@@ -184,12 +198,12 @@ La spec completa está en [`documentation/features/14-lector-mobile-android.md`]
 
 ## CI / GitHub Actions
 
-| Workflow           | Trigger                                    | Qué ejecuta                                               | Artefactos                                 |
-| ------------------ | ------------------------------------------ | --------------------------------------------------------- | ------------------------------------------ |
-| `ci.yml`           | push a `main` + PR + `workflow_call`       | format + lint + type-check + test (pasos separados)       | —                                          |
-| `release.yml`      | push a `main` + manual                     | valida, compila Linux/Windows y publica la GitHub Release | `clio-reader-linux`, `clio-reader-windows` |
-| `build-checks.yml` | PR (paths de `apps/desktop/**` y lockfile) | `build:linux` y `build:win` (verificación, sin subir)     | —                                          |
-| `pages.yml`        | push a `main` (paths de `site/**`)         | Publica la web de descargas en GitHub Pages               | —                                          |
+| Workflow           | Trigger                                                               | Qué ejecuta                                                       | Artefactos                                                        |
+| ------------------ | --------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `ci.yml`           | push a `main` + PR + `workflow_call`                                  | format + lint + type-check + test (pasos separados)               | —                                                                 |
+| `release.yml`      | push a `main` + manual                                                | valida, compila Linux/Windows/Android y publica la GitHub Release | `clio-reader-linux`, `clio-reader-windows`, `clio-reader-android` |
+| `build-checks.yml` | PR (paths de `apps/desktop/**`, `package.json`, lockfile y workspace) | `build:linux` y `build:win` (verificación, sin subir)             | —                                                                 |
+| `pages.yml`        | push a `main` (paths de `site/**`)                                    | Publica la web de descargas en GitHub Pages                       | —                                                                 |
 
 Todo PR pasa por `ci.yml`; un push a `main` ejecuta `ci.yml` y, si todo está en verde, `release.yml` publica una release nueva. Los PRs que tocan el desktop además compilan de verdad en Linux y Windows con `build-checks.yml`.
 
@@ -239,7 +253,8 @@ Todos van con `--filter @clio-reader/desktop`:
 clio_reader/
 ├── apps/
 │   ├── desktop/          # Aplicación Electron + React (Windows/Linux)
-│   └── mobile/           # Aplicación Expo + React Native (Android/iOS)
+│   ├── mobile/           # Aplicación Expo + React Native (Android/iOS)
+│   └── worker/           # Cloudflare Worker: API de feedback
 ├── packages/
 │   ├── domain/           # Tipos y modelos de dominio
 │   ├── reader-core/      # Contratos abstractos y máquina de estados
@@ -250,8 +265,12 @@ clio_reader/
 │   ├── reader-session/   # Gestión de sesión de lectura
 │   ├── storage/          # Persistencia local (SQLite en desktop, JSON en mobile)
 │   ├── library/          # Casos de uso de biblioteca
-│   └── annotations/      # Gestión de anotaciones
+│   ├── annotations/      # Anotaciones, exportación a Markdown y enlaces con Obsidian
+│   ├── feedback/         # Envío de feedback
+│   ├── i18n/             # Localización EN/ES
+│   └── themes/           # Paletas de color
 ├── documentation/        # Documentación del proyecto
+├── site/                 # Web de descargas (GitHub Pages)
 └── skills/               # Skills reutilizables
 ```
 
@@ -285,19 +304,19 @@ La documentación completa se encuentra en [`documentation/`](./documentation/):
 
 ## Estado del proyecto
 
-| Fase                             | Estado                          |
-| -------------------------------- | ------------------------------- |
-| Fase 0 — Preparación repo        | ✅ Completa                     |
-| Fase 1 — Spike Windows           | ✅ Completa                     |
-| Fase 2 — Dominio/contratos       | ✅ Completa                     |
-| Fase 3 — Biblioteca/persistencia | ✅ Completa                     |
-| Fase 4 — Renderer CBZ            | ✅ Completa                     |
-| Fase 5 — Renderer PDF            | ✅ Completa                     |
-| Fase 6 — Renderer EPUB/MD        | ✅ Completa                     |
-| Fase 7 — Progreso/settings       | ✅ En beta (feedback pendiente) |
-| Fase 8 — Marcadores/notas        | ✅ En beta (feedback pendiente) |
-| Fase 9 — Android (base lista)    | 🔨 Etapa 3 (en curso)           |
-| Plugin de Obsidian (F-010)       | 🔜 Etapa 2                      |
+| Fase                             | Estado                            |
+| -------------------------------- | --------------------------------- |
+| Fase 0 — Preparación repo        | ✅ Completa                       |
+| Fase 1 — Spike Windows           | ✅ Completa                       |
+| Fase 2 — Dominio/contratos       | ✅ Completa                       |
+| Fase 3 — Biblioteca/persistencia | ✅ Completa                       |
+| Fase 4 — Renderer CBZ            | ✅ Completa                       |
+| Fase 5 — Renderer PDF            | ✅ Completa                       |
+| Fase 6 — Renderer EPUB/MD        | ✅ Completa                       |
+| Fase 7 — Progreso/settings       | ✅ En beta (feedback pendiente)   |
+| Fase 8 — Marcadores/notas        | ✅ En beta (feedback pendiente)   |
+| Fase 9 — Android (base lista)    | 🔨 Etapa 3 (en curso)             |
+| Plugin de Obsidian (F-010)       | 🔨 MVP implementado, sin publicar |
 
 > **Beta lanzada:** Fases 7 y 8 están entregadas en la beta; a la espera de feedback de beta testers. Las mejoras pendientes viven en el roadmap (GitHub Projects).
 
@@ -306,7 +325,7 @@ Ver [Visión y roadmap](./documentation/00-vision-roadmap.md) para el orden comp
 ## Plataformas objetivo
 
 - **Windows / Linux** (Etapa 1 — actual): versión desktop completa (Electron)
-- **Obsidian** (Etapa 2): plugin de notas y deep links
+- **Obsidian** (Etapa 2): plugin de notas y deep links, en [`clio_plugin`](https://github.com/jhosnodev/clio_plugin)
 - **Android** (Etapa 3): base Expo construida, se retoma tras la Etapa 2
 - **iOS**: posterior a Android (F-004)
 
