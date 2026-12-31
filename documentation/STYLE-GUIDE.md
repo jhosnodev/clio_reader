@@ -111,8 +111,8 @@ import { BrandIcon } from './BrandIcon';
 
 ## 3. Tipografía
 
-> La biblioteca de escritorio usa **Jacquard 24** (títulos) y **Jersey 15** (interfaz), incluidas en la app.
-> Ver [`features/20-skin-codice.md`](features/20-skin-codice.md). La tabla de abajo describe el lector y móvil.
+> La biblioteca de escritorio y el lector usan **Jacquard 24** (títulos) y **Jersey 15** (interfaz), incluidas en la app.
+> Ver [`features/20-skin-codice.md`](features/20-skin-codice.md). La tabla de abajo describe el texto de los libros y móvil.
 
 | Familia            | Rol                        | Pesos              |
 | ------------------ | -------------------------- | ------------------ |
@@ -546,7 +546,7 @@ El lector tiene su propio set de controles; usar los mismos tokens (`var(--gold)
 ### Modo Zen
 
 - Botón `r-zen` + salida `zen-exit`
-- Oculta cintillos y pone `max-width: none` en la página para ocupar todo el ancho
+- Oculta las barras y el panel; la hoja ocupa la ventana y el texto conserva su ancho máximo (720 px)
 
 ### Widget de selección (resaltado/nota)
 
