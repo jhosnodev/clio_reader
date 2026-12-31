@@ -96,16 +96,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 22px;
+  gap: 8px 16px;
   padding: 0 16px 14px;
 }
 .cx-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 22px;
+  gap: 0 16px;
   flex: 1 1 320px;
 }
+.cx-icon {
+  flex: none;
+  vertical-align: -2px;
+}
 .cx-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   min-height: 44px;
   font-size: 20px;
   color: var(--tx);
@@ -162,10 +169,8 @@
 .cx-box:hover {
   border-color: var(--cx-accent);
 }
-.cx-chip {
-  width: 14px;
-  height: 14px;
-  background: var(--cx-accent);
+.cx-box .cx-icon {
+  color: var(--cx-accent);
 }
 .cx-popover {
   position: absolute;
@@ -222,6 +227,10 @@
 
 .cx-btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   min-height: 56px;
   padding: 0 24px 12px;
   background: var(--cx-accent);

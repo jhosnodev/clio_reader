@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import type { Book, ReadingProgress, ReadingStatus } from '@clio-reader/domain';
+import type { IconName } from '@clio-reader/icons';
 import type { MessageKey } from '@clio-reader/i18n';
 import { formatRelativeDate } from '@clio-reader/i18n';
 import { getReadingStatus } from '@clio-reader/library';
 
 import { pixelCover } from '../../covers';
 import { useT } from '../../i18n';
+import { Icon } from '../Icon';
 import { ClioPhrase } from './ClioPhrase';
 import { selectIndexBooks } from './index-books';
 
@@ -22,11 +24,11 @@ interface CodexHomeProps {
 
 export const STATUS_MARKS: Record<
   ReadingStatus,
-  { readonly key: MessageKey; readonly glyph: string }
+  { readonly key: MessageKey; readonly icon: IconName }
 > = {
-  reading: { key: 'library.status.reading', glyph: '◆' },
-  opened: { key: 'library.status.opened', glyph: '◈' },
-  unread: { key: 'library.status.unread', glyph: '◇' },
+  reading: { key: 'library.status.reading', icon: 'reading' },
+  opened: { key: 'library.status.opened', icon: 'opened' },
+  unread: { key: 'library.status.unread', icon: 'unread' },
 };
 
 function greetingKey(hour: number): MessageKey {
@@ -118,8 +120,7 @@ export function CodexHome({
                     {book.format.toUpperCase()}
                   </span>
                   <span className="cx-row-status" data-reading={status === 'reading'}>
-                    <span aria-hidden="true">{STATUS_MARKS[status].glyph} </span>
-                    {t(STATUS_MARKS[status].key)}
+                    <Icon name={STATUS_MARKS[status].icon} /> {t(STATUS_MARKS[status].key)}
                     {percent > 0 && (
                       <>
                         <br />

@@ -26,6 +26,7 @@ import {
 import type { FeedbackDocumentFormat, ReaderLocator, ReaderPreferences } from '@clio-reader/domain';
 import { createDefaultPreferences } from '@clio-reader/domain';
 import { buildPaletteCss } from '../themes';
+import { Icon } from './Icon';
 import { FeedbackPanel } from './FeedbackPanel';
 import { useT } from '../i18n';
 import {
@@ -952,18 +953,7 @@ function FileNotFoundState({
   useEscapeKey(onClose);
   return (
     <div style={styles.stateContainer}>
-      <svg
-        width="40"
-        height="40"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="#6a657a"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 8v4M12 16h.01" />
-      </svg>
+      <Icon name="missing" size={48} />
       <p style={styles.errorTitle}>{t('reader.fileNotFound')}</p>
       <p style={styles.errorDetail}>{t('reader.fileNotFoundDetail')}</p>
       <p style={styles.errorPath}>{fileUri}</p>
@@ -996,18 +986,7 @@ function LoadErrorState({ message, onRetry, onClose, onReport }: LoadErrorStateP
   const { t } = useT();
   return (
     <div style={styles.stateContainer} role="alert">
-      <svg
-        width="40"
-        height="40"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="#6a657a"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 8v4M12 16h.01" />
-      </svg>
+      <Icon name="alert" size={48} />
       <p style={styles.errorTitle}>{t('reader.errorTitle')}</p>
       <p style={styles.errorDetail}>{message}</p>
       <div style={styles.errorActions}>

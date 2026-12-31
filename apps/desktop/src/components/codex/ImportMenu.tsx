@@ -1,4 +1,5 @@
 import { useT } from '../../i18n';
+import { Icon } from '../Icon';
 import { Popover } from './Popover';
 
 interface ImportMenuProps {
@@ -10,15 +11,24 @@ interface ImportMenuProps {
 export function ImportMenu({ label, onImportFiles, onImportFolder }: ImportMenuProps): JSX.Element {
   const { t } = useT();
   return (
-    <Popover className="cx-btn" label={label} trigger={label}>
+    <Popover
+      className="cx-btn"
+      label={label}
+      trigger={
+        <>
+          <Icon name="import" />
+          {label}
+        </>
+      }
+    >
       {(close) => (
         <>
           {(
             [
-              ['library.import.files', onImportFiles],
-              ['library.import.folder', onImportFolder],
+              ['library.import.files', 'file', onImportFiles],
+              ['library.import.folder', 'folder', onImportFolder],
             ] as const
-          ).map(([key, action]) => (
+          ).map(([key, icon, action]) => (
             <button
               key={key}
               type="button"
@@ -28,6 +38,7 @@ export function ImportMenu({ label, onImportFiles, onImportFolder }: ImportMenuP
                 action();
               }}
             >
+              <Icon name={icon} />
               {t(key)}
             </button>
           ))}

@@ -1,8 +1,10 @@
+import type { IconName } from '@clio-reader/icons';
 import type { Locale, MessageKey } from '@clio-reader/i18n';
 
 import { useT } from '../../i18n';
 import { PALETTES, readableAccent, resolvePaletteTokens, type ThemePalette } from '../../themes';
 import { BrandIcon } from '../BrandIcon';
+import { Icon } from '../Icon';
 import { ImportMenu } from './ImportMenu';
 import { Popover } from './Popover';
 
@@ -24,16 +26,20 @@ interface CodexHeaderProps {
   readonly onImportFolder: () => void;
 }
 
-const NAV_ITEMS: readonly { readonly id: ViewId; readonly labelKey: MessageKey }[] = [
-  { id: 'home', labelKey: 'library.rail.home' },
-  { id: 'collection', labelKey: 'library.rail.collection' },
-  { id: 'bookmarks', labelKey: 'library.rail.bookmarks' },
-  { id: 'notes', labelKey: 'library.rail.notes' },
+const NAV_ITEMS: readonly {
+  readonly id: ViewId;
+  readonly icon: IconName;
+  readonly labelKey: MessageKey;
+}[] = [
+  { id: 'home', icon: 'home', labelKey: 'library.rail.home' },
+  { id: 'collection', icon: 'collection', labelKey: 'library.rail.collection' },
+  { id: 'bookmarks', icon: 'bookmark', labelKey: 'library.rail.bookmarks' },
+  { id: 'notes', icon: 'notes', labelKey: 'library.rail.notes' },
 ];
 
 const MODES = [
-  { id: 'light', labelKey: 'library.nav.modeLight' },
-  { id: 'dark', labelKey: 'library.nav.modeDark' },
+  { id: 'light', icon: 'sun', labelKey: 'library.nav.modeLight' },
+  { id: 'dark', icon: 'moon', labelKey: 'library.nav.modeDark' },
 ] as const;
 
 const LOCALES: readonly { readonly id: Locale; readonly label: string }[] = [
@@ -72,14 +78,13 @@ export function CodexHeader({
             aria-current={active === item.id ? 'page' : undefined}
             onClick={() => onChange(item.id)}
           >
+            <Icon name={item.icon} />
             {t(item.labelKey)}
           </button>
         ))}
       </nav>
       <label className="cx-search">
-        <svg width="18" height="18" viewBox="0 0 9 9" fill="currentColor" aria-hidden="true">
-          <path d="M2 0h3v1H2zM1 1h1v1H1zM5 1h1v1H5zM0 2h1v3H0zM6 2h1v3H6zM1 5h1v1H1zM5 5h1v1H5zM2 6h3v1H2zM6 6h1v1H6zM7 7h1v1H7zM8 8h1v1H8z" />
-        </svg>
+        <Icon name="search" />
         <input
           type="search"
           aria-label={t('library.search.placeholder')}
@@ -93,7 +98,7 @@ export function CodexHeader({
         label={t('library.rail.themeSelect')}
         trigger={
           <>
-            <span className="cx-chip" aria-hidden="true" />
+            <Icon name="theme" />
             {t('library.rail.theme')}
           </>
         }
@@ -143,6 +148,7 @@ export function CodexHeader({
                     if (theme !== mode.id) onToggleTheme();
                   }}
                 >
+                  <Icon name={mode.icon} />
                   {t(mode.labelKey)}
                 </button>
               ))}
@@ -153,7 +159,12 @@ export function CodexHeader({
       <Popover
         className="cx-box"
         label={t('library.rail.languageSelect')}
-        trigger={locale.toUpperCase()}
+        trigger={
+          <>
+            <Icon name="language" />
+            {locale.toUpperCase()}
+          </>
+        }
       >
         {(close) =>
           LOCALES.map((option) => (
@@ -179,9 +190,7 @@ export function CodexHeader({
         aria-label={t('feedback.title')}
         title={t('feedback.title')}
       >
-        <svg width="20" height="20" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
-          <path d="M1 0h8v1H1zM0 1h1v6H0zM9 1h1v6H9zM1 7h1v3H1zM2 8h1v1H2zM3 7h6v1H3z" />
-        </svg>
+        <Icon name="comment" />
       </button>
       <ImportMenu
         label={t('library.import')}

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import clioMask from '../../assets/codex/clio.png?inline';
 import { useT } from '../../i18n';
+import { Icon } from '../Icon';
 import { ClioPhrase } from './ClioPhrase';
 
 const ENGRAVING_URL = 'https://www.nga.gov/artworks/7364-clio';
@@ -12,9 +13,7 @@ export function MuseRibbon({ onOpen }: { readonly onOpen: () => void }): JSX.Ele
   return (
     <button type="button" className="cx-ribbon" onClick={onOpen} aria-label={t('clio.muse.open')}>
       <span>
-        <svg width="18" height="18" viewBox="0 0 6 6" fill="currentColor" aria-hidden="true">
-          <path d="M2 0h2v1H2zM1 1h4v1H1zM0 2h6v2H0zM1 4h4v1H1zM2 5h2v1H2z" />
-        </svg>
+        <Icon name="laurel" />
       </span>
     </button>
   );
