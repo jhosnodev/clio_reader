@@ -59,6 +59,51 @@ export const en = {
   'library.section.recent': 'Recently added',
   'library.section.lastSix': 'last 6',
 
+  'library.index.title': 'Index',
+  'library.index.count.one': '{count} book',
+  'library.index.count.other': '{count} books',
+  'library.index.all': 'See the collection',
+  'library.continue.read': 'Keep reading',
+  'library.continue.start': 'Open',
+  'library.nav.label': 'Main',
+  'library.nav.about': 'About Clio',
+  'library.nav.mode': 'Mode',
+  'library.nav.modeLight': 'Light',
+  'library.nav.modeDark': 'Dark',
+  'clio.phrase.decipher': '{phrase} Phrase in Digicode, press to read it.',
+  'clio.phrase.next': '{phrase} Press to see another one.',
+  'clio.muse.open': 'Open the Clio section',
+  'clio.muse.section': 'Section of interest',
+  'clio.muse.title': 'Who watches over you',
+  'clio.muse.body':
+    'Clio is the muse of history, daughter of Mnemosyne, memory. Here she keeps your library.',
+  'clio.muse.credit': 'Engraving by Hendrick Goltzius, about 1592. Public domain,',
+  'clio.muse.alt': 'Clio, the muse of history, seated with her tablet and two books at her feet',
+  'about.title': 'About Clio',
+  'about.version': 'Version {version}',
+  'about.digicode.title': 'Digicode and Digimon',
+  'about.digicode.body':
+    'Digicode, or Digimoji, is the alphabet of the Digital World in Digimon. Digimon and its names belong to their owners, among them Akiyoshi Hongo, Bandai and Toei Animation.',
+  'about.independent.title': 'Not related to them',
+  'about.independent.body':
+    'Clio Reader is an independent, open source project. It is not affiliated with, sponsored or approved by the owners of Digimon, and claims no authorship of the alphabet.',
+  'about.font.title': 'The font',
+  'about.font.body':
+    'We use “Digicode”, version 1.00 from 2018. We did not make it. The file does not name its author: authorship to be confirmed.',
+  'about.phrases.title': 'The phrases',
+  'about.phrases.body':
+    'The 50 phrases were written for Clio. They are not quotes from Digimon or from any book.',
+  'about.image.title': 'The image of Clio',
+  'about.image.body':
+    'Based on the engraving by Hendrick Goltzius, about 1592. National Gallery of Art, public domain.',
+  'about.credits.title': 'Type and code',
+  'about.credits.body':
+    'Jacquard 24 and Jersey 15, under the SIL Open Font License. Clio Reader, MIT license, © 2026 Jhosno Hernández.',
+  'about.rights': 'Do you hold rights to any of this and want it changed? Tell us on',
+  'about.key.title': 'Key to decipher it',
+  'about.key.body':
+    'In Clio, Digicode has no accents or punctuation. Press a phrase and it is translated.',
+
   'library.collection.title': 'Collection',
   'library.collection.subtitle': '{total} documents · {reading} reading',
   'library.collection.search': 'Search by title or author…',

@@ -16,3 +16,4 @@ export {
   annotationMarkdownLabels,
   type AnnotationMarkdownLabelTexts,
 } from './annotation-labels.js';
+export { CLIO_PHRASES, nextPhraseIndex, toDigicode } from './clio-phrases.js';

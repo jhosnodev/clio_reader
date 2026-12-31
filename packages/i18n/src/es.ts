@@ -61,6 +61,50 @@ export const es: Record<MessageKey, string> = {
   'library.section.recent': 'Añadidos recientemente',
   'library.section.lastSix': 'últimos 6',
 
+  'library.index.title': 'Índice',
+  'library.index.count.one': '{count} libro',
+  'library.index.count.other': '{count} libros',
+  'library.index.all': 'Ver la colección',
+  'library.continue.read': 'Seguir leyendo',
+  'library.continue.start': 'Abrir',
+  'library.nav.label': 'Principal',
+  'library.nav.about': 'Acerca de Clio',
+  'library.nav.mode': 'Modo',
+  'library.nav.modeLight': 'Claro',
+  'library.nav.modeDark': 'Oscuro',
+  'clio.phrase.decipher': '{phrase} Frase en Digicode, pulsa para leerla.',
+  'clio.phrase.next': '{phrase} Pulsa para ver otra.',
+  'clio.muse.open': 'Abrir la sección de Clío',
+  'clio.muse.section': 'Sección de interés',
+  'clio.muse.title': 'Quién te cuida',
+  'clio.muse.body':
+    'Clío es la musa de la historia, hija de Mnemósine, la memoria. Aquí guarda tu biblioteca.',
+  'clio.muse.credit': 'Grabado de Hendrick Goltzius, hacia 1592. Dominio público,',
+  'clio.muse.alt': 'Clío, la musa de la historia, sentada con su tablilla y dos libros a los pies',
+  'about.title': 'Acerca de Clio',
+  'about.version': 'Versión {version}',
+  'about.digicode.title': 'Digicode y Digimon',
+  'about.digicode.body':
+    'El Digicode, o Digimoji, es el alfabeto del Mundo Digital de Digimon. Digimon y sus nombres pertenecen a sus titulares, entre ellos Akiyoshi Hongo, Bandai y Toei Animation.',
+  'about.independent.title': 'Sin relación con ellos',
+  'about.independent.body':
+    'Clio Reader es un proyecto independiente y de código abierto. No está afiliado a los titulares de Digimon, ni patrocinado ni aprobado por ellos, y no reclama autoría sobre el alfabeto.',
+  'about.font.title': 'La fuente',
+  'about.font.body':
+    'Usamos «Digicode», versión 1.00 de 2018. No la hicimos nosotros. El archivo no nombra a su autor: autoría por confirmar.',
+  'about.phrases.title': 'Las frases',
+  'about.phrases.body':
+    'Las 50 frases se escribieron para Clio. No son citas de Digimon ni de ningún libro.',
+  'about.image.title': 'La imagen de Clío',
+  'about.image.body':
+    'A partir del grabado de Hendrick Goltzius, hacia 1592. National Gallery of Art, dominio público.',
+  'about.credits.title': 'Letras y código',
+  'about.credits.body':
+    'Jacquard 24 y Jersey 15, con licencia SIL Open Font. Clio Reader, licencia MIT, © 2026 Jhosno Hernández.',
+  'about.rights': '¿Tienes derechos sobre algo de esto y quieres que lo cambiemos? Avísanos en',
+  'about.key.title': 'Clave para descifrar',
+  'about.key.body': 'En Clio, el Digicode va sin tildes, ñ ni signos. Toca una frase y se traduce.',
+
   'library.collection.title': 'Colección',
   'library.collection.subtitle': '{total} documentos · {reading} en lectura',
   'library.collection.search': 'Buscar por título o autor…',
