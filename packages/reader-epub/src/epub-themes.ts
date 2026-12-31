@@ -9,8 +9,9 @@ const THEME_COLORS: Record<string, { bg: string; fg: string; accent: string }> =
 
 const FONT_FAMILIES: Record<string, string> = {
   system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  serif: 'Georgia, "Times New Roman", Times, serif',
-  sans: 'Arial, Helvetica, sans-serif',
+  serif: 'Fraunces, Georgia, "Times New Roman", serif',
+  sans: '"Hanken Grotesk", Arial, Helvetica, sans-serif',
+  pixel: '"Jersey 15", system-ui, sans-serif',
   dyslexic: 'OpenDyslexic, Comic Sans MS, sans-serif',
 };
 

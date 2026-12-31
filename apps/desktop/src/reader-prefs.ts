@@ -10,7 +10,7 @@ const MAX_FONT_SCALE = 2;
 const FONT_SCALE_STEP = 0.05;
 
 export type WebviewTheme = 'paper' | 'sepia' | 'night';
-export type WebviewFont = 'serif' | 'sans';
+export type WebviewFont = 'serif' | 'sans' | 'pixel';
 
 export function webviewThemeFor(theme: ReaderPreferences['theme']): WebviewTheme {
   switch (theme) {
@@ -38,7 +38,7 @@ export function themeFromWebview(theme: WebviewTheme): ReaderPreferences['theme'
 }
 
 export function webviewFontFor(fontFamily: ReaderPreferences['fontFamily']): WebviewFont {
-  return fontFamily === 'serif' ? 'serif' : 'sans';
+  return fontFamily === 'serif' || fontFamily === 'pixel' ? fontFamily : 'sans';
 }
 
 export function pixelSizeFor(fontScale: number): number {

@@ -44,7 +44,9 @@ import {
   webviewFontFor,
   webviewThemeFor,
 } from './reader-prefs';
+import { pixelCover } from './covers';
 import { mountIcons, paintStars, setIcon, starIcon } from './reader-icons';
+import { decorateOpening, loadReadingFonts } from './reader-ornaments';
 import { createProgressBar } from './reader-progress-controller';
 import { createWheelPager, scrollCommandForKey, wheelDeltaPx } from './reader-scroll';
 import type { ProgressBarController } from './reader-progress-controller';
@@ -522,6 +524,7 @@ async function buildContinuousSection(
   section.className = 'r-chapter';
   section.dataset.chapterIdx = String(idx);
   section.innerHTML = sanitizeHtml(resolved);
+  decorateOpening(section);
   return section;
 }
 
@@ -781,6 +784,7 @@ async function renderChapter(
   const htmlContent = await readerDoc.getCurrentChapterContent();
   const resolvedHtml = await resolveImagesInHtml(readerDoc, htmlContent);
   contentEl.innerHTML = sanitizeHtml(resolvedHtml);
+  decorateOpening(contentEl);
 
   await installThemeStyle(readerDoc, preferences, contentEl);
 
@@ -1082,6 +1086,8 @@ async function installThemeStyle(
 
 let progressBar: ProgressBarController | null = null;
 
+const MAX_TRACK_PARTS = 40;
+
 function readScrollRatio(): number {
   if (!currentReaderDoc) return 0;
   if (!currentReaderDoc.capabilities.reflowable) return 1;
@@ -1098,6 +1104,9 @@ function readScrollRatio(): number {
 }
 
 function paintProgressBar(currentIndex: number, totalCount: number): void {
+  document
+    .getElementById('track')
+    ?.style.setProperty('--parts', String(totalCount <= MAX_TRACK_PARTS ? totalCount : 1));
   progressBar?.setPosition(currentIndex, totalCount);
   progressBar?.paint();
 }
@@ -1529,7 +1538,10 @@ function layoutWidth(): number {
 
 function startDrawerDrag(): void {
   const drawer = document.getElementById('drawer');
-  if (drawer) drawer.style.transition = 'none';
+  if (drawer) {
+    drawer.style.transition = 'none';
+    drawer.style.visibility = 'visible';
+  }
   hideSelectionWidget();
 }
 
@@ -1550,7 +1562,10 @@ function endDrawerDrag(mode: DragMode, commit: boolean): void {
   const scrim = document.getElementById('scrim');
   if (drawer) drawer.style.transition = '';
   if (scrim) scrim.style.opacity = '';
-  if (drawer) drawer.style.transform = '';
+  if (drawer) {
+    drawer.style.transform = '';
+    drawer.style.visibility = '';
+  }
 
   if (mode === 'open' && commit) {
     openDrawer(lastPanel?.id ?? 'info', lastPanel?.title ?? t('reader.panel.info'));
@@ -1654,7 +1669,10 @@ function setupZen(): void {
   const reader = document.getElementById('reader');
   if (!reader) return;
 
-  const toggleZen = () => reader.classList.toggle('zen');
+  const toggleZen = (): void => {
+    closeDrawer();
+    reader.classList.toggle('zen');
+  };
   if (zenBtn) zenBtn.addEventListener('click', toggleZen);
   if (zenExit) zenExit.addEventListener('click', toggleZen);
 }
@@ -1662,6 +1680,11 @@ function setupZen(): void {
 /* ==========================================================================
    Settings: theme, font, size, line-height
    ========================================================================== */
+
+function markSelected(option: Element, selected: boolean): void {
+  option.classList.toggle('sel', selected);
+  option.setAttribute('aria-pressed', String(selected));
+}
 
 function applySettingsToDom(): void {
   const reader = document.getElementById('reader');
@@ -1680,11 +1703,11 @@ function applySettingsToDom(): void {
   page.style.setProperty('--read-margin', `${marginPx}px`);
 
   document.querySelectorAll('.sw[data-t]').forEach((sw) => {
-    sw.classList.toggle('sel', (sw as HTMLElement).dataset.t === theme);
+    markSelected(sw, (sw as HTMLElement).dataset.t === theme);
   });
 
   document.querySelectorAll('#sw-font button[data-f]').forEach((btn) => {
-    btn.classList.toggle('sel', (btn as HTMLElement).dataset.f === font);
+    markSelected(btn, (btn as HTMLElement).dataset.f === font);
   });
 
   const sizeVal = document.getElementById('size-val');
@@ -1692,7 +1715,7 @@ function applySettingsToDom(): void {
 
   const lhButton = lineHeightToButton(currentPreferences.lineHeight);
   document.querySelectorAll('#sw-lh button[data-lh]').forEach((btn) => {
-    btn.classList.toggle('sel', (btn as HTMLElement).dataset.lh === lhButton);
+    markSelected(btn, (btn as HTMLElement).dataset.lh === lhButton);
   });
 
   const marginInput = document.getElementById('margin-range') as HTMLInputElement | null;
@@ -1726,7 +1749,9 @@ function setupSettings(): void {
   // Font segmented
   document.querySelectorAll('#sw-font button[data-f]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const fontFamily = (btn as HTMLElement).dataset.f === 'serif' ? 'serif' : 'sans';
+      const fontFamily = webviewFontFor(
+        (btn as HTMLElement).dataset.f as ReaderPreferences['fontFamily'],
+      );
       currentPreferences = { ...currentPreferences, fontFamily };
       applyLayoutPreferences({ refreshStyle: true });
       sendPreferencesToHost();
@@ -1820,7 +1845,7 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
   const getTocFn = (doc.getToc ?? doc.getTOC) as (() => Promise<TocTree>) | undefined;
   if (!getTocFn) {
     console.log('[renderTOC] getTocFn undefined — mostrando "No hay índice disponible."');
-    tocPanel.innerHTML = `<p style="color:var(--chrome-fg-lo);font-size:14px">${t('reader.toc.empty')}</p>`;
+    tocPanel.innerHTML = `<p style="color:var(--chrome-fg-lo);font-size:20px">${t('reader.toc.empty')}</p>`;
     return;
   }
   const getToc = (): Promise<TocTree> => getTocFn.call(doc);
@@ -1835,7 +1860,7 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
           : ` (epub sin nav/ncx → spine fallback)`),
     );
     if (!toc || toc.length === 0) {
-      tocPanel.innerHTML = `<p style="color:var(--chrome-fg-lo);font-size:14px">${t('reader.toc.empty')}</p>`;
+      tocPanel.innerHTML = `<p style="color:var(--chrome-fg-lo);font-size:20px">${t('reader.toc.empty')}</p>`;
       return;
     }
 
@@ -1867,7 +1892,7 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
               ? renderEntries(item.children, depth + 1)
               : '';
           return `<button class="toc-item${isCurrent ? ' current' : ''}" data-chapter="${i}"${indexAttr}${hrefAttr} style="padding-left:${pad}px">
-              <span class="n">${i + 1}</span>
+              <span class="n">${i + 1}</span><i data-icon="reading">${iconSvg('reading')}</i>
               <span class="t">${safeTitle}</span>
             </button>${childrenHtml}`;
         })
@@ -1896,8 +1921,8 @@ async function renderTOC(readerDoc: ReaderDocument): Promise<void> {
     console.error('[reader-entry] renderTOC falló:', error);
     const message = error instanceof Error ? error.message : String(error);
     tocPanel.innerHTML =
-      `<p style="color:var(--chrome-fg-lo);font-size:14px">${t('reader.toc.loadError')}</p>` +
-      `<p style="color:var(--chrome-fg-lo);font-size:12px;opacity:0.7">${escapeHtml(message)}</p>`;
+      `<p style="color:var(--chrome-fg-lo);font-size:20px">${t('reader.toc.loadError')}</p>` +
+      `<p style="color:var(--chrome-fg-lo);font-size:18px">${escapeHtml(message)}</p>`;
   }
 }
 
@@ -1982,6 +2007,8 @@ function showBookmarkState(marked: boolean): void {
   const markBtn = document.getElementById('r-mark');
   if (!markBtn) return;
   markBtn.classList.toggle('on', marked);
+  markBtn.setAttribute('aria-pressed', String(marked));
+  document.getElementById('reader')?.classList.toggle('marked', marked);
   const icon = markBtn.querySelector('[data-icon]');
   if (icon) setIcon(icon, marked ? 'bookmark-filled' : 'bookmark');
 }
@@ -2455,6 +2482,7 @@ declare global {
 }
 
 function renderInfoPanel(metadata: {
+  bookId: string;
   title: string;
   author?: string;
   coverImage?: string;
@@ -2466,38 +2494,9 @@ function renderInfoPanel(metadata: {
 
   const rankValue = metadata.rank ?? 0;
 
-  const authorLast = metadata.author ? (metadata.author.split(' ').pop() ?? '') : '';
-  const glyphs = ['Η', 'Θ', 'Β', 'Α', 'C', '∞', 'H', '⁂', 'Μ', '❦', 'G', 'B', 'Σ', 'Ω', 'Δ', 'Φ'];
-  let hash = 0;
-  const idStr = metadata.title;
-  for (let i = 0; i < idStr.length; i++) {
-    hash = ((hash << 5) - hash + idStr.charCodeAt(i)) | 0;
-  }
-  const glyph = glyphs[Math.abs(hash) % glyphs.length];
-
-  const palettes: [string, string][] = [
-    ['#3a2e5c', '#6b4ea3'],
-    ['#173a34', '#2f6d61'],
-    ['#4a2b2b', '#8a3f3f'],
-    ['#2c3a52', '#4a6a8a'],
-    ['#453520', '#8a6a34'],
-    ['#3a1f2e', '#7a3a55'],
-  ];
-  const palette = palettes[Math.abs(hash) % palettes.length]!;
-  const pc1 = palette[0];
-  const pc2 = palette[1];
-
   panel.innerHTML = `
     <div class="info-content">
-      ${
-        metadata.coverImage
-          ? `<img src="${escapeHtml(metadata.coverImage)}" class="info-cover" alt="${t('reader.info.cover')}" />`
-          : `<div class="info-cover-placeholder" style="background:linear-gradient(150deg,${pc1},${pc2})">
-            <div class="info-cover-author">${escapeHtml(authorLast)}</div>
-            <div class="info-cover-title">${escapeHtml(metadata.title)}</div>
-            <div class="info-cover-glyph">${glyph}</div>
-          </div>`
-      }
+      <img src="${escapeHtml(metadata.coverImage ?? pixelCover(metadata.bookId))}" class="info-cover${metadata.coverImage ? '' : ' cx-pixel'}" alt="${t('reader.info.cover')}" />
       <h3 class="info-title">${escapeHtml(metadata.title)}</h3>
       ${metadata.author ? `<p class="info-author">${escapeHtml(metadata.author)}</p>` : ''}
       <p class="info-format">${t('reader.info.format', { format: metadata.format.toUpperCase() })}</p>
@@ -2589,7 +2588,7 @@ function generalNotesHtml(notes: readonly ReaderNoteView[]): string {
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(
       (n) => `
-    <div class="note general${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}" data-note-scope="book">
+    <div class="note cx-cord general${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}" data-note-scope="book">
       <div class="ntx">${escapeHtml(n.body)}</div>${noteActionsHtml(n)}
     </div>`,
     )
@@ -2643,7 +2642,7 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
         if (entry.kind === 'note') {
           const n = entry.note;
           return `
-    <div class="note${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}">
+    <div class="note cx-cord${n.id === activeNoteId ? ' active' : ''}" data-note-id="${n.id}">
       ${n.selectedText ? `<div class="nquote">“${escapeHtml(n.selectedText)}”</div>` : ''}
       <div class="ntx">${escapeHtml(n.body)}</div>${noteActionsHtml(n)}
     </div>
@@ -2651,7 +2650,7 @@ function renderNotesList(notes: readonly ReaderNoteView[]): void {
         }
         const h = entry.highlight;
         return `
-    <div class="note hl" data-hl-id="${h.id}" style="--hl-color:${h.color}">
+    <div class="note cx-cord hl" data-hl-id="${h.id}" style="--hl-color:${h.color}">
       <div class="hl-label">
         <span class="hl-swatch" style="background:${h.color}"></span>${t('reader.highlight.label')}
       </div>
@@ -3314,6 +3313,7 @@ async function main(): Promise<void> {
         setToolbarText('r-book-title', data.metadata.title);
         setToolbarText('r-author', data.metadata.author ?? '');
 
+        await loadReadingFonts();
         setUIState({ type: 'content' });
         setupNavigation(currentReaderDoc, currentPreferences);
         setupKeyboardNavigation();

@@ -960,14 +960,14 @@ function FileNotFoundState({
       <p style={styles.errorHint}>{t('reader.fileNotFoundHint')}</p>
       <div style={styles.errorActions}>
         <button
-          style={styles.relocateButton}
+          className="cx-btn"
           onClick={onRelocate}
           disabled={isRelocating}
           aria-label={t('reader.relocateAria')}
         >
           {isRelocating ? t('reader.relocating') : t('reader.relocate')}
         </button>
-        <button style={styles.secondaryButton} onClick={onClose}>
+        <button className="cx-box" onClick={onClose}>
           {t('reader.backToLibrary')}
         </button>
       </div>
@@ -990,13 +990,13 @@ function LoadErrorState({ message, onRetry, onClose, onReport }: LoadErrorStateP
       <p style={styles.errorTitle}>{t('reader.errorTitle')}</p>
       <p style={styles.errorDetail}>{message}</p>
       <div style={styles.errorActions}>
-        <button style={styles.relocateButton} onClick={onRetry}>
+        <button className="cx-btn" onClick={onRetry}>
           {t('reader.retry')}
         </button>
-        <button style={styles.secondaryButton} onClick={onClose}>
+        <button className="cx-box" onClick={onClose}>
           {t('reader.backToLibrary')}
         </button>
-        <button style={styles.secondaryButton} onClick={onReport}>
+        <button className="cx-box" onClick={onReport}>
           {t('reader.reportProblem')}
         </button>
       </div>
@@ -1085,34 +1085,10 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--tx-faint)',
     margin: 0,
   },
-  relocateButton: {
-    padding: '10px 20px',
-    background: 'linear-gradient(180deg, var(--gold-bright), var(--gold))',
-    color: 'var(--on-gold)',
-    border: 'none',
-    borderRadius: 10,
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: 'pointer',
-    marginTop: 8,
-    fontFamily: 'inherit',
-  },
   errorActions: {
     display: 'flex',
     flexDirection: 'row',
     gap: 12,
     marginTop: 8,
-  },
-  secondaryButton: {
-    padding: '10px 20px',
-    background: 'transparent',
-    color: 'var(--tx-hi)',
-    border: '1px solid var(--line)',
-    borderRadius: 10,
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: 'pointer',
-    marginTop: 8,
-    fontFamily: 'inherit',
   },
 };

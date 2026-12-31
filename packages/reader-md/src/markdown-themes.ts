@@ -2,15 +2,17 @@ import { normalizeReaderMargin, type ReaderPreferences } from '@clio-reader/doma
 
 const FONT_FAMILIES: Record<string, string> = {
   system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  serif: 'Georgia, "Times New Roman", Times, serif',
-  sans: 'Arial, Helvetica, sans-serif',
+  serif: 'Fraunces, Georgia, "Times New Roman", serif',
+  sans: '"Hanken Grotesk", Arial, Helvetica, sans-serif',
+  pixel: '"Jersey 15", system-ui, sans-serif',
   dyslexic: 'OpenDyslexic, Comic Sans MS, sans-serif',
 };
 
 const FONT_FAMILIES_UI: Record<string, string> = {
   system: 'var(--read-font, -apple-system, "Segoe UI", Roboto, sans-serif)',
-  serif: 'Georgia, "Times New Roman", Times, serif',
-  sans: 'Arial, Helvetica, sans-serif',
+  serif: 'Fraunces, Georgia, "Times New Roman", serif',
+  sans: '"Hanken Grotesk", Arial, Helvetica, sans-serif',
+  pixel: '"Jersey 15", system-ui, sans-serif',
   dyslexic: 'OpenDyslexic, Comic Sans MS, sans-serif',
 };
 
@@ -32,6 +34,9 @@ export function generateFontCss(prefs: ReaderPreferences): string {
     }
     .reader[data-font='sans'] .page .md-content {
       font-family: ${FONT_FAMILIES_UI.sans!};
+    }
+    .reader[data-font='pixel'] .page .md-content {
+      font-family: ${FONT_FAMILIES_UI.pixel!};
     }
     .reader[data-font='serif'] .page .md-content {
       font-family: ${uiFamily};
@@ -73,7 +78,7 @@ export function generateContentCss(): string {
     .page .md-content ul,
     .page .md-content ol { margin: 0 0 1em; padding-left: 1.6em; }
     .page .md-content li { margin: 0.25em 0; }
-    .page .md-content a { color: var(--gold); text-decoration: underline; }
+    .page .md-content a { color: inherit; text-decoration: underline; }
     .page .md-content blockquote {
       margin: 0 0 1em;
       padding: 0.2em 1em;
@@ -84,7 +89,6 @@ export function generateContentCss(): string {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.9em;
       background: rgba(var(--gold-rgb), 0.15);
-      border-radius: 4px;
       padding: 0.1em 0.35em;
     }
     .page .md-content pre {
@@ -92,7 +96,6 @@ export function generateContentCss(): string {
       padding: 0.9em 1em;
       overflow-x: auto;
       background: rgba(var(--gold-rgb), 0.12);
-      border-radius: 8px;
     }
     .page .md-content pre code {
       background: none;

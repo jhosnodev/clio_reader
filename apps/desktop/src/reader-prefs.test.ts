@@ -53,6 +53,7 @@ describe('webviewFontFor', () => {
   it('maps system and dyslexic to sans', () => {
     expect(webviewFontFor('system')).toBe('sans');
     expect(webviewFontFor('dyslexic')).toBe('sans');
+    expect(webviewFontFor('pixel')).toBe('pixel');
   });
 });
 

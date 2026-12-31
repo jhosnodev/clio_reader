@@ -101,7 +101,7 @@ export interface ReaderPreferences {
   readonly backgroundColor: string;
   readonly foregroundColor: string;
   readonly accentColor: string;
-  readonly fontFamily: 'system' | 'serif' | 'sans' | 'dyslexic';
+  readonly fontFamily: 'system' | 'serif' | 'sans' | 'pixel' | 'dyslexic';
   readonly fontScale: number;
   readonly lineHeight: number;
   /** Margen horizontal de lectura en píxeles */
