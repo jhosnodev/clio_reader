@@ -3,6 +3,7 @@ import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from 'react-nati
 import type { Book } from '@clio-reader/domain';
 import { countReadingBooks, recentlyAddedBooks, recentlyOpenedBooks } from '@clio-reader/library';
 import { useT } from '../i18n';
+import { Icon } from './Icon';
 
 const HOME_CARD_WIDTH = 168;
 
@@ -27,7 +28,7 @@ export function LibraryHome({ books, renderCard, onSearchPress }: LibraryHomePro
         accessibilityRole="search"
         accessibilityLabel={t('library.search.placeholder')}
       >
-        <Text style={styles.searchIcon}>⌕</Text>
+        <Icon name="search" color="#8b8598" />
         <Text style={styles.searchPlaceholder}>{t('library.search.placeholder')}</Text>
       </TouchableOpacity>
 
@@ -89,10 +90,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#332f47',
     backgroundColor: '#16141f',
-  },
-  searchIcon: {
-    fontSize: 20,
-    color: '#8b8598',
   },
   searchPlaceholder: {
     fontSize: 15,

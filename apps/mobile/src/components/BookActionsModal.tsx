@@ -1,7 +1,9 @@
 import React from 'react';
 import { Modal, Text, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
 import type { Book } from '@clio-reader/domain';
+import type { IconName } from '@clio-reader/icons';
 import { useT } from '../i18n';
+import { Icon } from './Icon';
 
 interface BookActionsModalProps {
   readonly book: Book | null;
@@ -27,10 +29,15 @@ export function BookActionsModal({
     action(book);
   };
 
-  const items: readonly { label: string; action: (target: Book) => void; danger?: boolean }[] = [
-    { label: t('library.notes.general.add'), action: onAddGeneralNote },
-    { label: t('export.title'), action: onTransferAnnotations },
-    { label: t('app.delete'), action: onDelete, danger: true },
+  const items: readonly {
+    label: string;
+    icon: IconName;
+    action: (target: Book) => void;
+    danger?: boolean;
+  }[] = [
+    { label: t('library.notes.general.add'), icon: 'quill', action: onAddGeneralNote },
+    { label: t('export.title'), icon: 'export', action: onTransferAnnotations },
+    { label: t('app.delete'), icon: 'trash', action: onDelete, danger: true },
   ];
 
   return (
@@ -47,6 +54,7 @@ export function BookActionsModal({
               onPress={() => run(item.action)}
               accessibilityRole="button"
             >
+              <Icon name={item.icon} size={24} color={item.danger ? '#e0786a' : '#c9a24b'} />
               <Text style={[styles.itemText, item.danger && styles.danger]}>{item.label}</Text>
             </TouchableOpacity>
           ))}
@@ -86,7 +94,9 @@ const styles = StyleSheet.create({
   },
   item: {
     minHeight: 52,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
     paddingHorizontal: 20,
     borderTopWidth: 1,
     borderTopColor: '#2a2638',

@@ -10,7 +10,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { formatRelativeDate, type MessageKey } from '@clio-reader/i18n';
+import type { IconName } from '@clio-reader/icons';
 import { useT } from '../i18n';
+import { Icon } from './Icon';
 
 type ReadingStatus = 'unread' | 'opened' | 'reading';
 type Rank = 0 | 0.5 | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 4.5 | 5;
@@ -76,10 +78,16 @@ const STATUS_KEYS: Record<ReadingStatus, MessageKey> = {
   reading: 'library.status.reading',
 };
 
-const STATUS_DOTS: Record<ReadingStatus, string> = {
+const STATUS_COLORS: Record<ReadingStatus, string> = {
   unread: '#c17b7b',
   opened: '#c9a24b',
   reading: '#4fa393',
+};
+
+const STATUS_ICONS: Record<ReadingStatus, IconName> = {
+  unread: 'unread',
+  opened: 'opened',
+  reading: 'reading',
 };
 
 function getStatus(status?: ReadingStatus, lastOpenedAt?: number): ReadingStatus {
@@ -106,7 +114,7 @@ export function BookCard({
   const { t, tp, locale } = useT();
   const status = getStatus(readingStatus, lastOpenedAt);
   const statusLabel = t(STATUS_KEYS[status]);
-  const statusDot = STATUS_DOTS[status];
+  const statusColor = STATUS_COLORS[status];
   const [c1] = getCoverColors(title);
   const glyph = getGlyph(title);
   const authorLast = getAuthorLast(author);
@@ -140,7 +148,7 @@ export function BookCard({
           <Text style={styles.docTypeText}>{format.toUpperCase()}</Text>
         </View>
         <View style={styles.statusTag}>
-          <View style={[styles.dot, { backgroundColor: statusDot }]} />
+          <Icon name={STATUS_ICONS[status]} color={statusColor} />
           <Text style={styles.statusText}>{statusLabel}</Text>
         </View>
         {status === 'reading' && progressPercent !== undefined && progressPercent > 0 && (
@@ -185,7 +193,6 @@ export function BookCard({
                 const currentRank = rank ?? 0;
                 const isHalf = currentRank >= s - 0.5 && currentRank < s;
                 const isFull = currentRank >= s;
-                const fill = isFull ? 1 : isHalf ? 0.5 : 0;
                 return (
                   <Pressable
                     key={s}
@@ -195,14 +202,10 @@ export function BookCard({
                     accessibilityState={{ checked: isFull || isHalf }}
                     accessibilityLabel={tp('library.card.star', s)}
                   >
-                    <View style={styles.starWrapper}>
-                      <Text style={styles.starEmpty}>☆</Text>
-                      {fill > 0 && (
-                        <View style={[styles.starFilledClip, { width: `${fill * 100}%` }]}>
-                          <Text style={styles.starFilled}>★</Text>
-                        </View>
-                      )}
-                    </View>
+                    <Icon
+                      name={isFull ? 'star' : isHalf ? 'star-half' : 'star-empty'}
+                      color={isFull || isHalf ? '#c9a24b' : '#6a657a'}
+                    />
                   </Pressable>
                 );
               })}
@@ -214,7 +217,7 @@ export function BookCard({
                 accessibilityLabel={t('library.card.clearRating')}
                 accessibilityRole="button"
               >
-                <Text style={styles.clearRankText}>×</Text>
+                <Icon name="close" color="#8b8598" />
               </Pressable>
             )}
           </View>
@@ -281,11 +284,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(16,15,24,.62)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,.12)',
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
   },
   statusText: {
     fontSize: 10,
@@ -376,39 +374,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 2,
   },
-  starWrapper: {
-    position: 'relative',
-    width: 16,
-    height: 16,
-  },
-  starEmpty: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    fontSize: 16,
-    color: '#3a3548',
-  },
-  starFilledClip: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    height: '100%',
-    overflow: 'hidden',
-  },
-  starFilled: {
-    fontSize: 16,
-    color: '#c9a24b',
-  },
   clearRankBtn: {
     minWidth: 24,
     minHeight: 24,
     justifyContent: 'center',
     alignItems: 'center',
     marginLeft: 4,
-  },
-  clearRankText: {
-    fontSize: 14,
-    color: '#6a657a',
-    fontWeight: '600',
   },
 });

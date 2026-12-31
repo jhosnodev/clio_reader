@@ -1,16 +1,14 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import type { ImageSourcePropType } from 'react-native';
-import booksIcon from '../../assets/empty-books.png';
-import bookmarksIcon from '../../assets/empty-bookmarks.png';
-import notesIcon from '../../assets/empty-notes.png';
+import { StyleSheet, Text, View } from 'react-native';
+import type { IconName } from '@clio-reader/icons';
+import { Icon } from './Icon';
 
 export type EmptyStateIcon = 'books' | 'notes' | 'bookmarks';
 
-const ICONS: Record<EmptyStateIcon, ImageSourcePropType> = {
-  books: booksIcon,
-  notes: notesIcon,
-  bookmarks: bookmarksIcon,
+const ICONS: Record<EmptyStateIcon, IconName> = {
+  books: 'book-open',
+  notes: 'notes',
+  bookmarks: 'bookmark',
 };
 
 interface EmptyStateProps {
@@ -23,7 +21,7 @@ export function EmptyState({ icon, title, hint }: EmptyStateProps): JSX.Element 
   return (
     <View style={styles.container}>
       <View style={styles.medallion}>
-        <Image source={ICONS[icon]} style={styles.icon} accessible={false} />
+        <Icon name={ICONS[icon]} size={48} color="#c9a24b" />
       </View>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.hint}>{hint}</Text>
@@ -40,20 +38,15 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   medallion: {
-    width: 76,
-    height: 76,
+    width: 88,
+    height: 88,
     marginBottom: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 38,
+    borderRadius: 44,
     borderWidth: 1,
     borderColor: '#332f47',
     backgroundColor: '#16141f',
-  },
-  icon: {
-    width: 32,
-    height: 32,
-    tintColor: '#c9a24b',
   },
   title: {
     fontSize: 18,

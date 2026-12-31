@@ -13,6 +13,7 @@ import {
   LibraryCollection,
   type CollectionFilters,
 } from '../components/LibraryCollection';
+import { Icon } from '../components/Icon';
 import { LibraryHome } from '../components/LibraryHome';
 import type { ImportFilesProgress } from '../library/import-book';
 import { GeneralNoteModal } from '../components/GeneralNoteModal';
@@ -169,7 +170,7 @@ export function LibraryScreen({
             accessibilityRole="button"
             accessibilityLabel={t('library.import')}
           >
-            <Text style={[styles.iconButtonGlyph, styles.iconButtonPrimaryGlyph]}>+</Text>
+            <Icon name="plus" size={24} color="#100f18" />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.iconButton}
@@ -177,7 +178,7 @@ export function LibraryScreen({
             accessibilityRole="button"
             accessibilityLabel={t('settings.title')}
           >
-            <Text style={styles.iconButtonGlyph}>⚙</Text>
+            <Icon name="settings" size={24} color="#c9a24b" />
           </TouchableOpacity>
         </View>
       </View>
@@ -294,20 +295,6 @@ const styles = StyleSheet.create({
   iconButtonPrimary: {
     backgroundColor: '#c9a24b',
     borderColor: '#c9a24b',
-  },
-  iconButtonGlyph: {
-    color: '#c9a24b',
-    fontSize: 22,
-    fontWeight: '600',
-    lineHeight: 24,
-    textAlign: 'center',
-    includeFontPadding: false,
-  },
-  iconButtonPrimaryGlyph: {
-    color: '#100f18',
-    fontSize: 26,
-    fontWeight: '700',
-    lineHeight: 28,
   },
   title: {
     fontSize: 24,

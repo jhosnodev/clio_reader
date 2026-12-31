@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import type { Locale } from '@clio-reader/i18n';
 import { FeedbackPanel } from '../components/FeedbackPanel';
+import { Icon } from '../components/Icon';
 import { PalettePicker } from '../components/PalettePicker';
 import { useT } from '../i18n';
 
@@ -34,7 +35,7 @@ export function SettingsScreen({
           accessibilityRole="button"
           accessibilityLabel={t('settings.back')}
         >
-          <Text style={styles.backGlyph}>←</Text>
+          <Icon name="back" size={24} color="#efe9dd" />
         </TouchableOpacity>
         <Text style={styles.title}>{t('settings.title')}</Text>
         <View style={styles.backPlaceholder} />
@@ -67,8 +68,11 @@ export function SettingsScreen({
             accessibilityRole="button"
             accessibilityLabel={t('feedback.title')}
           >
-            <Text style={styles.sectionTitle}>{t('feedback.title')}</Text>
-            <Text style={styles.feedbackChevron}>›</Text>
+            <View style={styles.feedbackLabel}>
+              <Icon name="comment" color="#c9a24b" />
+              <Text style={styles.sectionTitle}>{t('feedback.title')}</Text>
+            </View>
+            <Icon name="next" color="#8b8598" />
           </TouchableOpacity>
         </View>
       </View>
@@ -106,15 +110,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#221f33',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  backGlyph: {
-    color: '#efe9dd',
-    fontSize: 20,
-    fontWeight: '600',
-    lineHeight: 24,
-    width: '100%',
-    textAlign: 'center',
-    includeFontPadding: false,
   },
   backPlaceholder: {
     width: 40,
@@ -170,9 +165,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  feedbackChevron: {
-    color: '#8b8598',
-    fontSize: 22,
-    fontWeight: '600',
+  feedbackLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
 });
