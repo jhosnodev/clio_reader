@@ -10,6 +10,7 @@
     "ios": "expo run:ios",
     "build:reader": "pnpm --filter @clio-reader/desktop run build:reader-mobile",
     "generate-assets": "node scripts/generate-assets.mjs",
+    "generate-icons": "pnpm --filter @clio-reader/icons run build && node scripts/generate-icons.mjs",
     "check": "tsc -p tsconfig.json",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
@@ -19,6 +20,7 @@
     "@clio-reader/domain": "workspace:*",
     "@clio-reader/feedback": "workspace:*",
     "@clio-reader/i18n": "workspace:*",
+    "@clio-reader/icons": "workspace:*",
     "@clio-reader/library": "workspace:*",
     "@clio-reader/reader-cbz": "workspace:*",
     "@clio-reader/reader-core": "workspace:*",

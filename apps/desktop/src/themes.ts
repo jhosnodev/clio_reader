@@ -5,7 +5,12 @@
  * Aquí quedan las helpers de DOM/localStorage propias del escritorio.
  */
 
-import { getPalette, type ThemePalette, LIGHT_DEFAULTS } from '@clio-reader/themes';
+import {
+  getPalette,
+  readableAccent,
+  resolvePaletteTokens,
+  type ThemePalette,
+} from '@clio-reader/themes';
 
 export * from '@clio-reader/themes';
 export type { ThemePalette };
@@ -20,7 +25,7 @@ export function applyTheme(paletteId: string, mode: 'dark' | 'light'): void {
   const html = document.documentElement;
 
   const palette = getPalette(paletteId);
-  const src = mode === 'dark' ? palette.dark : LIGHT_DEFAULTS;
+  const src = resolvePaletteTokens(palette, mode);
 
   // Inject CSS variables as inline style
   const cssVars: string[] = [];
@@ -37,6 +42,10 @@ export function applyTheme(paletteId: string, mode: 'dark' | 'light'): void {
   }
   // Texto sobre el velo oscuro de las portadas (rgba(--ink950-rgb)): igual en ambos modos
   cssVars.push(`--scrim-tx:${palette.dark['tx-hi']}`);
+
+  const accent = readableAccent(palette, mode);
+  cssVars.push(`--cx-accent:${accent.color}`);
+  cssVars.push(`--cx-on-accent:${accent.on}`);
 
   html.style.cssText = cssVars.join(';');
 

@@ -99,31 +99,27 @@ const backdropStyle: React.CSSProperties = {
 
 const dialogStyle: React.CSSProperties = {
   background: 'var(--ink-900)',
-  border: '1px solid var(--gold-dim)',
-  borderRadius: 8,
+  border: '2px solid var(--cx-accent)',
   padding: 24,
   maxWidth: 520,
   width: '90%',
   maxHeight: '90vh',
   overflowY: 'auto',
   color: 'var(--tx)',
-  fontFamily: '"Hanken Grotesk", system-ui, sans-serif',
-  boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
+  fontFamily: 'var(--font-ui)',
 };
 
 const titleStyle: React.CSSProperties = {
   margin: '0 0 12px 0',
-  fontSize: 18,
-  fontWeight: 600,
-  color: 'var(--gold)',
+  fontSize: 25,
+  color: 'var(--cx-accent)',
 };
 
 const descStyle: React.CSSProperties = {
   margin: '0 0 24px 0',
-  fontSize: 14,
+  fontSize: 19,
   lineHeight: 1.6,
   color: 'var(--tx)',
-  opacity: 0.9,
 };
 
 const actionsStyle: React.CSSProperties = {
@@ -135,20 +131,17 @@ const actionsStyle: React.CSSProperties = {
 const footerStyle: React.CSSProperties = { ...actionsStyle, marginTop: 24 };
 
 const primaryBtn: React.CSSProperties = {
-  background: 'var(--gold)',
-  color: 'var(--ink-950)',
-  border: '1px solid var(--gold)',
+  background: 'var(--cx-accent)',
+  color: 'var(--cx-on-accent)',
+  border: '2px solid var(--cx-accent)',
   padding: '8px 16px',
-  borderRadius: 6,
-  fontWeight: 600,
   cursor: 'pointer',
 };
 
 const secondaryBtn: React.CSSProperties = {
   background: 'var(--ink-800)',
   color: 'var(--tx)',
-  border: '1px solid var(--gold-dim)',
+  border: '2px solid var(--cx-accent)',
   padding: '8px 16px',
-  borderRadius: 6,
   cursor: 'pointer',
 };

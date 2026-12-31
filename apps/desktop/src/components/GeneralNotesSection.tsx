@@ -3,6 +3,7 @@ import type { Note } from '@clio-reader/domain';
 import { formatDate } from '@clio-reader/i18n';
 
 import { useT } from '../i18n';
+import { Icon } from './Icon';
 
 export interface GeneralNotesSectionProps {
   readonly notes: readonly Note[];
@@ -106,10 +107,7 @@ export function GeneralNotesSection({
                   aria-label={t('library.notes.general.edit')}
                   title={t('library.notes.general.edit')}
                 >
-                  <svg {...ICON}>
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
+                  <Icon name="quill" />
                 </button>
                 <button
                   style={S.iconBtn}
@@ -117,10 +115,7 @@ export function GeneralNotesSection({
                   aria-label={t('library.notes.general.delete')}
                   title={t('library.notes.general.delete')}
                 >
-                  <svg {...ICON}>
-                    <path d="M3 6h18" />
-                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                  </svg>
+                  <Icon name="trash" />
                 </button>
               </div>
             </div>
@@ -153,55 +148,32 @@ export function GeneralNotesSection({
   );
 }
 
-const ICON = {
-  width: 14,
-  height: 14,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.8,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-} as const;
-
 export function OpenInObsidianIcon(): JSX.Element {
-  return (
-    <svg {...ICON}>
-      <path d="M14 4h6v6" />
-      <path d="M20 4l-9 9" />
-      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-    </svg>
-  );
+  return <Icon name="external" />;
 }
 
 const S: Record<string, CSSProperties> = {
   section: {
     marginBottom: 24,
     padding: '16px 18px',
-    borderRadius: 12,
     background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
     borderLeft: '3px solid var(--verdigris)',
   },
   title: {
     margin: 0,
-    fontSize: 12,
-    fontWeight: 700,
-    letterSpacing: '.06em',
-    textTransform: 'uppercase',
-    color: 'var(--tx-lo)',
+    fontSize: 18,
+    color: 'var(--tx)',
   },
-  hint: { margin: '4px 0 12px', fontSize: 12.5, color: 'var(--tx-lo)' },
+  hint: { margin: '4px 0 12px', fontSize: 18, color: 'var(--tx)' },
   card: {
     padding: '10px 12px',
     marginBottom: 10,
-    borderRadius: 8,
     background: 'var(--ink-900)',
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
   },
   body: {
-    fontSize: 14,
+    fontSize: 19,
     lineHeight: 1.5,
     color: 'var(--tx)',
     whiteSpace: 'pre-wrap',
@@ -213,41 +185,37 @@ const S: Record<string, CSSProperties> = {
     justifyContent: 'space-between',
     marginTop: 6,
   },
-  date: { fontSize: 11.5, color: 'var(--tx-lo)' },
+  date: { fontSize: 18, color: 'var(--tx)' },
   composer: { marginTop: 4 },
   textarea: {
     width: '100%',
     minHeight: 64,
     boxSizing: 'border-box',
     padding: 10,
-    borderRadius: 8,
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
     background: 'var(--ink-900)',
     color: 'var(--tx)',
     fontFamily: 'inherit',
-    fontSize: 14,
+    fontSize: 19,
     resize: 'vertical',
   },
   actions: { display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 6 },
   primaryBtn: {
     padding: '7px 14px',
-    borderRadius: 8,
     border: 'none',
-    background: 'var(--gold)',
-    color: 'var(--on-gold)',
+    background: 'var(--cx-accent)',
+    color: 'var(--cx-on-accent)',
     fontFamily: 'inherit',
-    fontSize: 13,
-    fontWeight: 600,
+    fontSize: 18,
     cursor: 'pointer',
   },
   secondaryBtn: {
     padding: '7px 14px',
-    borderRadius: 8,
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
     background: 'transparent',
     color: 'var(--tx)',
     fontFamily: 'inherit',
-    fontSize: 13,
+    fontSize: 18,
     cursor: 'pointer',
   },
   iconBtn: {
@@ -255,10 +223,9 @@ const S: Record<string, CSSProperties> = {
     height: 26,
     display: 'grid',
     placeItems: 'center',
-    borderRadius: 6,
     border: 'none',
     background: 'transparent',
-    color: 'var(--tx-lo)',
+    color: 'var(--tx)',
     cursor: 'pointer',
   },
 };

@@ -1,0 +1,112 @@
+@font-face {
+  font-family: 'Jacquard 24';
+  font-display: swap;
+  src: url('./assets/codex/fonts/jacquard-24-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+20, U+A0, U+100-107, U+10A-113, U+116-11B, U+11E-123, U+126-127, U+12A-12B, U+12E-130,
+    U+132-133, U+136-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-15B, U+15E-161,
+    U+164-165, U+16A-17E, U+218-21B, U+237, U+2C7, U+2DD, U+300-304, U+306-308, U+30A-30C,
+    U+326-328, U+1E80-1E85, U+1E9E, U+1EF2-1EF3;
+}
+@font-face {
+  font-family: 'Jacquard 24';
+  font-display: swap;
+  src: url('./assets/codex/fonts/jacquard-24-latin.woff2') format('woff2');
+  unicode-range:
+    U+20-7E, U+A0-A3, U+A5, U+A7-AB, U+AE-B0, U+B4, U+B6-B8, U+BA-BB, U+BF-FF, U+131, U+152-153,
+    U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022,
+    U+2026, U+2039-203A, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'Jersey 15';
+  font-display: swap;
+  src: url('./assets/codex/fonts/jersey-15-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+20, U+A0, U+100-107, U+10A-113, U+116-11B, U+11E-123, U+126-127, U+12A-12B, U+12E-130,
+    U+132-133, U+136-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-15B, U+15E-161,
+    U+164-165, U+16A-17E, U+218-21B, U+237, U+2C7, U+2DD, U+300-304, U+306-308, U+30A-30C,
+    U+326-328, U+1E80-1E85, U+1E9E, U+1EF2-1EF3;
+}
+@font-face {
+  font-family: 'Jersey 15';
+  font-display: swap;
+  src: url('./assets/codex/fonts/jersey-15-latin.woff2') format('woff2');
+  unicode-range:
+    U+20-7E, U+A0-A3, U+A5, U+A7-AB, U+AE-B0, U+B4, U+B6-B8, U+BA-BB, U+BF-FF, U+131, U+152-153,
+    U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022,
+    U+2026, U+2039-203A, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'Digicode';
+  font-display: swap;
+  src: url('./assets/codex/fonts/digicode.ttf') format('truetype');
+}
+
+:root {
+  --font-title: 'Jacquard 24', 'Jersey 15', serif;
+  --font-ui: 'Jersey 15', system-ui, sans-serif;
+  --cx-accent: var(--gold);
+  --cx-on-accent: var(--on-gold);
+}
+
+.cx-cord::before,
+.cx-cord::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.cx-cord::before {
+  background: var(--cx-accent);
+  -webkit-mask:
+    url('./assets/codex/cord-h.png') 0 0 repeat-x,
+    url('./assets/codex/cord-h.png') 0 100% repeat-x,
+    url('./assets/codex/cord-v.png') 0 0 repeat-y,
+    url('./assets/codex/cord-v.png') 100% 0 repeat-y;
+  mask:
+    url('./assets/codex/cord-h.png') 0 0 repeat-x,
+    url('./assets/codex/cord-h.png') 0 100% repeat-x,
+    url('./assets/codex/cord-v.png') 0 0 repeat-y,
+    url('./assets/codex/cord-v.png') 100% 0 repeat-y;
+}
+.cx-cord::after {
+  background: var(--ink-600);
+  -webkit-mask:
+    url('./assets/codex/cord-h-alt.png') 0 0 repeat-x,
+    url('./assets/codex/cord-h-alt.png') 0 100% repeat-x,
+    url('./assets/codex/cord-v-alt.png') 0 0 repeat-y,
+    url('./assets/codex/cord-v-alt.png') 100% 0 repeat-y;
+  mask:
+    url('./assets/codex/cord-h-alt.png') 0 0 repeat-x,
+    url('./assets/codex/cord-h-alt.png') 0 100% repeat-x,
+    url('./assets/codex/cord-v-alt.png') 0 0 repeat-y,
+    url('./assets/codex/cord-v-alt.png') 100% 0 repeat-y;
+}
+
+.cx-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 24px 12px;
+  background: var(--cx-accent);
+  color: var(--cx-on-accent);
+  font: 22px var(--font-ui);
+  white-space: nowrap;
+}
+.cx-btn::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 18px;
+  background: rgba(0, 0, 0, 0.34);
+  -webkit-mask: url('./assets/codex/button-edge.png') repeat-x;
+  mask: url('./assets/codex/button-edge.png') repeat-x;
+  pointer-events: none;
+}
+.cx-btn:active {
+  transform: translateY(3px);
+}

@@ -115,7 +115,7 @@ export function FeedbackPanel({
               height="40"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="var(--gold)"
+              stroke="var(--cx-accent)"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -159,7 +159,7 @@ export function FeedbackPanel({
                       aria-pressed={selected}
                       title={t(r.labelKey)}
                     >
-                      <span style={{ fontSize: 22 }} aria-hidden="true">
+                      <span style={{ fontSize: 30 }} aria-hidden="true">
                         {r.emoji}
                       </span>
                       <span style={reactionLabelStyle}>{t(r.labelKey)}</span>
@@ -241,16 +241,14 @@ const backdropStyle: React.CSSProperties = {
 
 const dialogStyle: React.CSSProperties = {
   background: 'var(--ink-900)',
-  border: '1px solid var(--gold-dim)',
-  borderRadius: 8,
+  border: '2px solid var(--cx-accent)',
   padding: 24,
   maxWidth: 560,
   width: '90%',
   maxHeight: '90vh',
   overflowY: 'auto',
   color: 'var(--tx)',
-  fontFamily: '"Hanken Grotesk", system-ui, sans-serif',
-  boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
+  fontFamily: 'var(--font-ui)',
 };
 
 const doneWrapStyle: React.CSSProperties = {
@@ -263,32 +261,29 @@ const doneWrapStyle: React.CSSProperties = {
 
 const titleStyle: React.CSSProperties = {
   margin: '0 0 8px 0',
-  fontSize: 18,
-  fontWeight: 600,
-  color: 'var(--gold)',
+  fontSize: 25,
+  color: 'var(--cx-accent)',
 };
 
 const descStyle: React.CSSProperties = {
   margin: '0 0 8px 0',
-  fontSize: 14,
+  fontSize: 19,
   lineHeight: 1.6,
   color: 'var(--tx)',
-  opacity: 0.9,
 };
 
 const pendingStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 13,
-  color: 'var(--tx-lo)',
+  fontSize: 18,
+  color: 'var(--tx)',
 };
 
 const privacyStyle: React.CSSProperties = {
   margin: '0 0 16px 0',
-  fontSize: 13,
+  fontSize: 18,
   lineHeight: 1.5,
-  color: 'var(--tx-lo)',
-  border: '1px solid var(--line)',
-  borderRadius: 6,
+  color: 'var(--tx)',
+  border: '2px solid var(--line)',
   padding: '8px 10px',
 };
 
@@ -301,8 +296,7 @@ const fieldsetStyle: React.CSSProperties = {
 const legendStyle: React.CSSProperties = {
   padding: 0,
   marginBottom: 8,
-  fontSize: 13,
-  fontWeight: 600,
+  fontSize: 18,
   color: 'var(--tx)',
 };
 
@@ -320,21 +314,20 @@ const reactionBtnStyle: React.CSSProperties = {
   padding: '8px 10px',
   minWidth: 76,
   background: 'var(--ink-800)',
-  border: '1px solid var(--line)',
-  borderRadius: 8,
+  border: '2px solid var(--line)',
   color: 'var(--tx)',
   cursor: 'pointer',
   fontFamily: 'inherit',
 };
 
 const reactionBtnSelectedStyle: React.CSSProperties = {
-  border: '1px solid var(--gold)',
+  border: '2px solid var(--cx-accent)',
   background: 'var(--ink-950)',
 };
 
 const reactionLabelStyle: React.CSSProperties = {
-  fontSize: 11,
-  color: 'var(--tx-lo)',
+  fontSize: 18,
+  color: 'var(--tx)',
 };
 
 const chipsStyle: React.CSSProperties = {
@@ -346,23 +339,21 @@ const chipsStyle: React.CSSProperties = {
 const chipStyle: React.CSSProperties = {
   padding: '6px 12px',
   background: 'var(--ink-800)',
-  border: '1px solid var(--line)',
-  borderRadius: 999,
+  border: '2px solid var(--line)',
   color: 'var(--tx)',
-  fontSize: 13,
+  fontSize: 18,
   cursor: 'pointer',
   fontFamily: 'inherit',
 };
 
 const chipSelectedStyle: React.CSSProperties = {
-  border: '1px solid var(--gold)',
-  color: 'var(--gold)',
+  border: '2px solid var(--cx-accent)',
+  color: 'var(--cx-accent)',
 };
 
 const labelStyle: React.CSSProperties = {
   display: 'block',
-  fontSize: 13,
-  fontWeight: 600,
+  fontSize: 18,
   color: 'var(--tx)',
   marginBottom: 6,
 };
@@ -374,24 +365,23 @@ const textareaStyle: React.CSSProperties = {
   minHeight: 88,
   padding: '10px 12px',
   background: 'var(--ink-950)',
-  border: '1px solid var(--line)',
-  borderRadius: 6,
+  border: '2px solid var(--line)',
   color: 'var(--tx)',
-  fontSize: 14,
+  fontSize: 19,
   lineHeight: 1.5,
   fontFamily: 'inherit',
 };
 
 const counterStyle: React.CSSProperties = {
   textAlign: 'right',
-  fontSize: 12,
-  color: 'var(--tx-lo)',
+  fontSize: 18,
+  color: 'var(--tx)',
   margin: '4px 0 0 0',
 };
 
 const errorStyle: React.CSSProperties = {
   margin: '8px 0 0 0',
-  fontSize: 13,
+  fontSize: 18,
   color: '#e08a8a',
 };
 
@@ -403,12 +393,10 @@ const actionsStyle: React.CSSProperties = {
 };
 
 const primaryBtn: React.CSSProperties = {
-  background: 'var(--gold)',
-  color: 'var(--ink-950)',
-  border: '1px solid var(--gold)',
+  background: 'var(--cx-accent)',
+  color: 'var(--cx-on-accent)',
+  border: '2px solid var(--cx-accent)',
   padding: '8px 16px',
-  borderRadius: 6,
-  fontWeight: 600,
   cursor: 'pointer',
   fontFamily: 'inherit',
 };
@@ -416,9 +404,8 @@ const primaryBtn: React.CSSProperties = {
 const secondaryBtn: React.CSSProperties = {
   background: 'var(--ink-800)',
   color: 'var(--tx)',
-  border: '1px solid var(--gold-dim)',
+  border: '2px solid var(--cx-accent)',
   padding: '8px 16px',
-  borderRadius: 6,
   cursor: 'pointer',
   fontFamily: 'inherit',
 };

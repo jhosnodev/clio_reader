@@ -111,6 +111,9 @@ import { BrandIcon } from './BrandIcon';
 
 ## 3. Tipografía
 
+> La biblioteca de escritorio y el lector usan **Jacquard 24** (títulos) y **Jersey 15** (interfaz), incluidas en la app.
+> Ver [`features/20-skin-codice.md`](features/20-skin-codice.md). La tabla de abajo describe el texto de los libros y móvil.
+
 | Familia            | Rol                        | Pesos              |
 | ------------------ | -------------------------- | ------------------ |
 | **Fraunces**       | Headings, títulos de card  | 500, 600, 700      |
@@ -468,6 +471,8 @@ import { BrandIcon } from './BrandIcon';
 
 10. **Brand**: Usar `<BrandIcon color={palette.dark.gold} />` en vez de SVG inline.
 
+11. **Iconos**: usar `<Icon name="…" />` (o `data-icon` en `reader.html`), nunca SVG sueltos ni caracteres como `×` o `←`. Ver [`features/21-iconos.md`](features/21-iconos.md).
+
 ---
 
 ## 10. Referencias de diseño
@@ -541,7 +546,7 @@ El lector tiene su propio set de controles; usar los mismos tokens (`var(--gold)
 ### Modo Zen
 
 - Botón `r-zen` + salida `zen-exit`
-- Oculta cintillos y pone `max-width: none` en la página para ocupar todo el ancho
+- Oculta las barras y el panel; la hoja ocupa la ventana y el texto conserva su ancho máximo (720 px)
 
 ### Widget de selección (resaltado/nota)
 

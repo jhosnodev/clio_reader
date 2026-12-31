@@ -90,6 +90,7 @@ packages/
   annotations/      # Gestión de anotaciones
   feedback/         # Clio Feedback Core (servicio, contexto, transporte, sync)
   i18n/             # Localización EN/ES (diccionarios, store, fechas, data-i18n)
+  icons/            # Iconos 16 × 16 compartidos por escritorio y móvil
 ```
 
 ### Convenciones de paquetes
@@ -693,6 +694,8 @@ test: add integration tests for progress persistence
 | Continuous Release            | `documentation/features/17-continuous-release.md`                 |
 | Plugin Obsidian (F-010)       | `documentation/features/18-plugin-obsidian.md`                    |
 | Feedback remoto y errores     | `documentation/features/19-feedback-remoto.md`                    |
+| Skin Códice (biblioteca)      | `documentation/features/20-skin-codice.md`                        |
+| Iconos (escritorio y móvil)   | `documentation/features/21-iconos.md`                             |
 | Cover optimization            | `documentation/features/cover-image-optimization.md`              |
 
 ## 19. Plataformas objetivo

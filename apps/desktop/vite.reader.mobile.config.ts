@@ -108,6 +108,7 @@ export default defineConfig({
       '@clio-reader/library': resolve(__dirname, '../../packages/library/src'),
       '@clio-reader/annotations': resolve(__dirname, '../../packages/annotations/src'),
       '@clio-reader/i18n': resolve(__dirname, '../../packages/i18n/src'),
+      '@clio-reader/icons': resolve(__dirname, '../../packages/icons/src'),
       '@clio-reader/themes': resolve(__dirname, '../../packages/themes/src'),
     },
   },

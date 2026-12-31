@@ -24,6 +24,7 @@ import { fetchAppInfo } from '../feedback/app-info';
 import { getInstallationId } from '../feedback/installation-id';
 import { getFeedbackService } from '../feedback/service';
 import { useT } from '../i18n';
+import { Icon } from './Icon';
 
 interface FeedbackPanelProps {
   readonly visible: boolean;
@@ -114,7 +115,7 @@ export function FeedbackPanel({
           <ScrollView contentContainerStyle={styles.dialogContent}>
             {done ? (
               <View style={styles.doneWrap}>
-                <Text style={styles.doneIcon}>✓</Text>
+                <Icon name="check" size={48} color="#c9a24b" />
                 <Text style={styles.title}>{t('feedback.thanks')}</Text>
                 <Text style={styles.desc}>{t('feedback.saved')}</Text>
                 {pendingCount > 1 && (
@@ -251,11 +252,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingVertical: 12,
-  },
-  doneIcon: {
-    fontSize: 36,
-    color: '#c9a24b',
-    fontWeight: '600',
   },
   title: {
     color: '#c9a24b',

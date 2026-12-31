@@ -19,6 +19,7 @@ import { formatDate } from '@clio-reader/i18n';
 import { EmptyState } from '../components/EmptyState';
 import { FilterChips } from '../components/FilterChips';
 import { GeneralNoteModal } from '../components/GeneralNoteModal';
+import { Icon } from '../components/Icon';
 import { LibraryTabs, type LibraryTab } from '../components/LibraryTabs';
 import { useT } from '../i18n';
 
@@ -351,7 +352,8 @@ export function NotesScreen({
             onPress={() => setCreatingGeneralFor(selectedBook)}
             accessibilityRole="button"
           >
-            <Text style={styles.addGeneralText}>+ {t('library.notes.general.add')}</Text>
+            <Icon name="plus" color="#85b396" />
+            <Text style={styles.addGeneralText}>{t('library.notes.general.add')}</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -459,6 +461,9 @@ const styles = StyleSheet.create({
     borderBottomColor: '#332f47',
   },
   addGeneral: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     alignSelf: 'flex-start',
     marginHorizontal: 20,
     paddingHorizontal: 14,
