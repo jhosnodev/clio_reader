@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Feedback } from '@clio-reader/domain';
 
 import { HttpFeedbackTransport, toWireSubmission } from '../src/transport.js';
@@ -50,6 +50,22 @@ describe('toWireSubmission', () => {
 });
 
 describe('HttpFeedbackTransport', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('llama al fetch global sin atarlo al transporte (evita "Illegal invocation")', async () => {
+    vi.stubGlobal('fetch', function (this: unknown): Promise<Response> {
+      if (this !== undefined && this !== globalThis) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
+      return Promise.resolve(new Response('{}', { status: 201 }));
+    });
+    const transport = new HttpFeedbackTransport({ endpoint: 'https://api.example.com/feedback' });
+    const result = await transport.submit(toWireSubmission(makeFeedback()));
+    expect(result).toEqual({ kind: 'accepted' });
+  });
+
   it('returns accepted on 201', async () => {
     const fetchImpl = async () => new Response('{}', { status: 201 });
     const transport = new HttpFeedbackTransport({

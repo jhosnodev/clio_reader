@@ -47,7 +47,7 @@ export class HttpFeedbackTransport implements FeedbackTransport {
 
   constructor(options: HttpTransportOptions) {
     this.endpoint = options.endpoint;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   }
 
   async submit(submission: FeedbackWireSubmission): Promise<TransportResult> {
