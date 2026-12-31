@@ -464,11 +464,14 @@ interface PersistenceState {
 
 ## 12. Validaciones y rangos
 
+Detalle completo (pasos de UI, normalización, px de letra, colores, `rank`):
+[`documentation/08-rangos-preferencias-lector.md`](documentation/08-rangos-preferencias-lector.md).
+
 | Campo              | Rango válido                  | Default |
 | ------------------ | ----------------------------- | ------- |
 | `fontScale`        | 0.8 – 2.0                     | 1.0     |
 | `lineHeight`       | 1.0 – 2.5                     | 1.5     |
-| `theme`            | light, dark, sepia, custom    | dark    |
+| `theme`            | light, dark, sepia, custom    | light   |
 | `fontFamily`       | system, serif, sans, dyslexic | system  |
 | `margin`           | 8 – 120 px                    | 48      |
 | `readingDirection` | ltr, rtl                      | ltr     |
@@ -476,6 +479,7 @@ interface PersistenceState {
 
 ### Colores
 
+- Dominio: solo hexadecimal (`#rgb` … `#rrggbbaa`)
 - Usar CSS vars (`var(--gold)`, `var(--tx-lo)`, etc.)
 - Colores hardcoded solo en definiciones de temas
 - Validar contraste mínimo WCAG AA (4.5:1)
@@ -649,6 +653,7 @@ test: add integration tests for progress persistence
 | `documentation/05-plan-implementacion.md`          | Plan de implementación por fases     |
 | `documentation/06-desarrollo-local.md`             | Guía de desarrollo local             |
 | `documentation/07-flujo-webview.md`                | Flujo de comunicación con la WebView |
+| `documentation/08-rangos-preferencias-lector.md`   | Rangos válidos de preferencias       |
 | `documentation/STYLE-GUIDE.md`                     | Guía de estilos y tokens de diseño   |
 | `documentation/diseño-de-DB.md`                    | Esquema SQLite, FTS5 y rutas         |
 | `documentation/diseño-de-DB-uso.md`                | Guía para ampliar el esquema         |
@@ -735,7 +740,7 @@ test: add integration tests for progress persistence
 - [x] Guardar progreso con debounce y al cerrar/suspender
 - [x] Settings globales al iniciar (carga + guardado)
 - [ ] Settings por libro desde la UI (infraestructura existe: `getBookPreferences`; falta pantalla de escritura)
-- [ ] Documentar rangos válidos de colores, escalas, márgenes, tamaños (viven en `AGENTS.md` §12; falta moverlos a `documentation/`)
+- [x] Documentar rangos válidos de colores, escalas, márgenes, tamaños (`documentation/08-rangos-preferencias-lector.md`)
 
 ### Fase 8 — En beta (feedback pendiente; mejoras siguientes)
 
