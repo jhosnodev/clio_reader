@@ -65,6 +65,38 @@ const electronAPI = {
     return ipcRenderer.invoke('open-external', url);
   },
 
+  takeClioLink: () => {
+    return ipcRenderer.invoke('take-clio-link');
+  },
+
+  onClioLink: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('clio-link', listener);
+    return () => ipcRenderer.removeListener('clio-link', listener);
+  },
+
+  obsidian: {
+    getSettings: () => {
+      return ipcRenderer.invoke('obsidian:get-settings');
+    },
+
+    chooseFolder: () => {
+      return ipcRenderer.invoke('obsidian:choose-folder');
+    },
+
+    disable: () => {
+      return ipcRenderer.invoke('obsidian:disable');
+    },
+
+    setVault: (vault) => {
+      return ipcRenderer.invoke('obsidian:set-vault', vault);
+    },
+
+    open: (bookId, annotationId) => {
+      return ipcRenderer.invoke('obsidian:open', bookId, annotationId);
+    },
+  },
+
   getAppInfo: () => {
     return ipcRenderer.invoke('get-app-info');
   },

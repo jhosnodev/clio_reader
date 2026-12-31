@@ -10,6 +10,11 @@ asarUnpack:
   - '**/node_modules/better-sqlite3/**'
 npmRebuild: false
 
+protocols:
+  - name: Clio Reader
+    schemes:
+      - clio
+
 win:
   target:
     - target: nsis

@@ -74,12 +74,17 @@ externos.
 **Segunda etapa.** Objetivo: conectar Clio con una comunidad que ya valora la
 gestión del conocimiento.
 
-- Plugin MVP.
-- Importar notas y resaltados.
-- Deep links entre ambas aplicaciones.
-- Preservar IDs y metadatos.
-- Detectar conflictos.
-- Publicar documentación y repositorio abierto.
+**Estado:** MVP implementado en
+[`clio_plugin`](https://github.com/jhosnodev/clio_plugin), sin publicar.
+
+- Plugin MVP ✅
+- Importar notas y resaltados ✅
+- Deep links entre ambas aplicaciones ✅
+- Preservar IDs y metadatos ✅
+- Detectar conflictos ✅
+- Publicar documentación y repositorio abierto (falta licencia y primera
+  release).
+- Validar con usuarios reales.
 
 **Criterio de salida:** un usuario de Obsidian puede incorporar Clio a su flujo
 de trabajo sin perder autonomía ni modificar sus hábitos fundamentales.
@@ -122,7 +127,8 @@ secuencia es:
 
 1. **Desktop:** estabilizar lo existente y formalizar los contratos del
    Knowledge Core.
-2. **Obsidian:** MVP cuando Markdown y los deep links sean estables.
+2. **Obsidian:** MVP implementado sobre el Markdown de F-008; sigue la
+   validación con usuarios.
 3. **Android:** cuando el dominio, los repositorios y los contratos estén
    suficientemente maduros.
 
@@ -151,9 +157,9 @@ secuencia es:
 
 | Fuente                   | Contenido                                                |
 | ------------------------ | -------------------------------------------------------- |
-| `04-features-futuros.md` | F-010 (plugin Obsidian), F-009 ✅ (portabilidad)         |
-| `features/18`            | Spec ligera del plugin                                   |
-| **Depende de**           | F-001 (paquete exportable), Markdown estable, deep links |
+| `04-features-futuros.md` | F-010 (MVP hecho, sin publicar), F-009 ✅ (portabilidad) |
+| `features/18`            | Spec y diseño del plugin                                 |
+| **Depende de**           | F-008 ✅ (Markdown), deep links ✅                       |
 | **Criterio de salida**   | Usuario de Obsidian lo adopta sin perder autonomía       |
 
 ### Etapa 3 — Android
@@ -170,7 +176,6 @@ secuencia es:
 | ID    | Feature             | Nota                                                    |
 | ----- | ------------------- | ------------------------------------------------------- |
 | F-002 | Sincronización nube | Bloqueada hasta necesidad validada                      |
-| F-003 | Arquitectura SaaS   | Depende de F-002                                        |
 | F-007 | Resaltado en PDF    | Requiere text layer de PDF.js                           |
 | F-011 | IA sobre las notas  | Sobre material ya exportado y controlado por el usuario |
 

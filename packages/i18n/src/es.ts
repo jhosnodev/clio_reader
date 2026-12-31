@@ -312,6 +312,18 @@ export const es: Record<MessageKey, string> = {
   'feedback.sending': 'Enviando…',
   'feedback.send': 'Enviar',
 
+  'obsidian.title': 'Obsidian',
+  'obsidian.desc':
+    'Clio guarda aquí las anotaciones de todos tus libros cada vez que cambian. Elige la misma carpeta en el plugin de Obsidian, mejor fuera del vault.',
+  'obsidian.chooseFolder': 'Elegir carpeta',
+  'obsidian.disable': 'Desactivar',
+  'obsidian.vault': 'Nombre del vault (opcional)',
+  'obsidian.error': 'No se pudo exportar: {error}',
+  'obsidian.open': 'Abrir en Obsidian',
+  'obsidian.openFailed': 'No se pudo abrir Obsidian. Comprueba que está instalado.',
+  'link.bookNotFound': 'El libro de este enlace no está en tu biblioteca.',
+  'link.annotationNotFound': 'La anotación de este enlace ya no existe. Se ha abierto el libro.',
+
   'export.title': 'Exportar / Importar anotaciones',
   'export.descPrefix': 'Exportar notas, resaltados y marcadores de',
   'export.descSuffix':

@@ -6,7 +6,7 @@
  * inyección de datos, progreso y preferencias.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type MutableRefObject } from 'react';
 import { bridge } from '../bridges/bridge-singleton';
 import type { LibraryRepository } from '@clio-reader/library';
 import { updateProgress } from '@clio-reader/library';
@@ -40,6 +40,7 @@ import {
   locatorToPercent,
   parseLocator,
 } from './reader-progress';
+import type { ReaderController } from '../clio-link';
 
 /* ==========================================================================
    Props
@@ -57,6 +58,7 @@ interface ReaderViewProps {
   readonly repository: LibraryRepository;
   readonly paletteId: string;
   readonly theme: 'dark' | 'light';
+  readonly controllerRef?: MutableRefObject<ReaderController | null> | undefined;
   readonly onClose: () => void;
   readonly onOpened?: (() => void) | undefined;
   readonly onSaveRank?: ((rank: number) => void) | undefined;
@@ -67,6 +69,35 @@ interface ReaderViewProps {
    ========================================================================== */
 
 type FileStatus = 'checking' | 'found' | 'not-found';
+
+interface ReaderWebview {
+  executeJavaScript(code: string): Promise<unknown>;
+}
+
+/** Lleva el lector a una anotación o, si no la hay, al progreso guardado. */
+async function goToLocator(
+  wv: ReaderWebview,
+  target: string | undefined,
+  savedLocator?: ReaderLocator,
+): Promise<void> {
+  const noteLocator = parseLocator(target);
+  const resumeLocator = noteLocator ?? savedLocator;
+  const resumeOrder = getResumePositionOrder(noteLocator ?? undefined, savedLocator);
+  if (typeof resumeOrder === 'number') {
+    const resumeRatio = getResumeScrollRatio(resumeLocator) ?? null;
+    await wv.executeJavaScript(
+      `window.__goToChapter && window.__goToChapter(${resumeOrder}, ${JSON.stringify(resumeRatio)}, ${JSON.stringify(target ?? null)})`,
+    );
+  } else if (
+    resumeLocator &&
+    (resumeLocator.format === 'pdf' || resumeLocator.format === 'cbz') &&
+    typeof resumeLocator.page === 'number'
+  ) {
+    await wv.executeJavaScript(
+      `window.__goToPage && window.__goToPage(${resumeLocator.page}, ${JSON.stringify(getResumePageScroll(resumeLocator) ?? null)})`,
+    );
+  }
+}
 
 /* ==========================================================================
    Helper: build palette CSS string for webview injection
@@ -100,6 +131,7 @@ export function ReaderView({
   repository,
   paletteId,
   theme,
+  controllerRef,
   onClose,
   onOpened,
   onSaveRank,
@@ -261,24 +293,7 @@ export function ReaderView({
         await wv?.executeJavaScript(`window.__applyPalette(${JSON.stringify(paletteCss)})`);
 
         // Resume to saved position: note locator takes priority over saved progress
-        const noteLocator = parseLocator(initialLocator);
-        const savedLocator = savedProgress?.locator;
-        const resumeLocator = noteLocator ?? (savedLocator as ReaderLocator | undefined);
-        const resumeOrder = getResumePositionOrder(noteLocator ?? undefined, savedLocator);
-        if (typeof resumeOrder === 'number') {
-          const resumeRatio = getResumeScrollRatio(noteLocator ?? savedLocator) ?? null;
-          await wv?.executeJavaScript(
-            `window.__goToChapter && window.__goToChapter(${resumeOrder}, ${JSON.stringify(resumeRatio)}, ${JSON.stringify(initialLocator ?? null)})`,
-          );
-        } else if (
-          resumeLocator &&
-          (resumeLocator.format === 'pdf' || resumeLocator.format === 'cbz') &&
-          typeof resumeLocator.page === 'number'
-        ) {
-          await wv?.executeJavaScript(
-            `window.__goToPage && window.__goToPage(${resumeLocator.page}, ${JSON.stringify(getResumePageScroll(resumeLocator) ?? null)})`,
-          );
-        }
+        if (wv) await goToLocator(wv, initialLocator, savedProgress?.locator);
 
         setLoadError(null);
         setWebviewLoaded(true);
@@ -618,6 +633,29 @@ export function ReaderView({
 
     return () => clearInterval(interval);
   }, [webviewLoaded, flushProgress]);
+
+  /* ----- Control desde App (enlaces clio://) ----- */
+  useEffect(() => {
+    if (!controllerRef) return;
+    const controller: ReaderController = {
+      flush: async () => {
+        // Si ya había un drenaje en curso, el segundo recoge lo que llegó después.
+        await drainNotes();
+        await drainNotes();
+        await flushProgress();
+      },
+      goTo: async (locator) => {
+        const wv = webviewRef.current as unknown as ReaderWebview | null;
+        if (!wv || !webviewLoaded) return false;
+        await goToLocator(wv, locator);
+        return true;
+      },
+    };
+    controllerRef.current = controller;
+    return () => {
+      if (controllerRef.current === controller) controllerRef.current = null;
+    };
+  }, [controllerRef, drainNotes, flushProgress, webviewLoaded]);
 
   /* ----- Push rank updates al webview sin re-inicializar ----- */
   useEffect(() => {

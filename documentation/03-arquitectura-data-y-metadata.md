@@ -97,6 +97,6 @@ Los índices técnicos recomendados son `(bookId, locator)`, `(bookId, positionO
 
 Los datos deben guardarse mediante repositorios y transacciones. Cada instalación debe registrar una versión de esquema. Si el usuario elimina los datos de la aplicación, el MVP no promete recuperación; una exportación/importación local puede añadirse antes de la nube como mecanismo de respaldo.
 
-## 8. Futuro SaaS
+## 8. Implementaciones remotas futuras
 
-La arquitectura debe mantener interfaces como `BookRepository`, `ProgressRepository`, `SettingsRepository` y `AnnotationRepository`. En una fase SaaS se podrán añadir implementaciones remotas, conflictos y sincronización sin cambiar el modelo de la pantalla de lectura. Esa infraestructura queda fuera del MVP.
+La arquitectura debe mantener interfaces como `BookRepository`, `ProgressRepository`, `SettingsRepository` y `AnnotationRepository`. Si la sincronización (F-002) llega a validarse, se podrán añadir implementaciones remotas, conflictos y sincronización sin cambiar el modelo de la pantalla de lectura. Esa infraestructura queda fuera del MVP.

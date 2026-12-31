@@ -89,3 +89,5 @@ export type {
   AnnotationMarkdownMeta,
 } from './annotation-markdown.js';
 export { annotationPositionKey, formatLocatorLabel } from './annotation-position.js';
+export { CLIO_PROTOCOL, findClioLink, obsidianLink, parseClioLink } from './deep-link.js';
+export type { AnnotationLink } from './deep-link.js';
