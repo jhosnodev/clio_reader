@@ -6,26 +6,14 @@
  */
 
 import {
-  ensureReadable,
   getPalette,
-  pickReadable,
+  readableAccent,
   resolvePaletteTokens,
   type ThemePalette,
 } from '@clio-reader/themes';
 
 export * from '@clio-reader/themes';
 export type { ThemePalette };
-
-/** Acento que se lee como texto sobre el fondo, y el color del texto que va encima de él. */
-export function readableAccent(
-  palette: ThemePalette,
-  mode: 'dark' | 'light',
-): { readonly color: string; readonly on: string } {
-  const tokens = resolvePaletteTokens(palette, mode);
-  const background = tokens['ink-950'] as string;
-  const color = ensureReadable(tokens['gold'] as string, background);
-  return { color, on: pickReadable([tokens['on-gold'] as string, background, '#ffffff'], color) };
-}
 
 /**
  * Aplica una paleta al DOM injectando CSS variables como inline style.

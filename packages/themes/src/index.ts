@@ -7,6 +7,7 @@ export {
   getPalette,
   hexToRgb,
   buildPaletteCss,
+  readableAccent,
   resolvePaletteTokens,
 } from './palette.js';
 export { AA_CONTRAST, contrastRatio, ensureReadable, pickReadable } from './contrast.js';

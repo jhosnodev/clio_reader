@@ -10,6 +10,8 @@
  * Módulo puro (sin DOM/localStorage): usable desde desktop y mobile.
  */
 
+import { ensureReadable, pickReadable } from './contrast.js';
+
 export interface ThemePalette {
   readonly id: string;
   readonly name: string;
@@ -479,6 +481,17 @@ export function resolvePaletteTokens(
   return mode === 'dark' ? palette.dark : (palette.light ?? LIGHT_DEFAULTS);
 }
 
+/** Acento que se lee como texto sobre el fondo, y el color del texto que va encima de él. */
+export function readableAccent(
+  palette: ThemePalette,
+  mode: 'dark' | 'light',
+): { readonly color: string; readonly on: string } {
+  const tokens = resolvePaletteTokens(palette, mode);
+  const background = tokens['ink-950'] as string;
+  const color = ensureReadable(tokens['gold'] as string, background);
+  return { color, on: pickReadable([tokens['on-gold'] as string, background, '#ffffff'], color) };
+}
+
 /** Extrae "r, g, b" de un hex (#rgb o #rrggbb). */
 export function hexToRgb(hex: string): string {
   const digits = hex.replace('#', '');
@@ -509,5 +522,7 @@ export function buildPaletteCss(paletteId: string, mode: 'dark' | 'light'): stri
   vars.push(
     `--mark-rgb:${hexToRgb(mode === 'dark' ? palette.dark.gold : palette.dark['gold-bright'])}`,
   );
+  const accent = readableAccent(palette, mode);
+  vars.push(`--cx-accent:${accent.color}`, `--cx-on-accent:${accent.on}`);
   return vars.join(';');
 }
