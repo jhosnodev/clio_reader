@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'apps/desktop/**'
+      - 'apps/mobile/**'
+      - 'packages/**'
       - 'pnpm-lock.yaml'
       - 'package.json'
       - 'pnpm-workspace.yaml'
@@ -58,3 +60,90 @@ jobs:
 
       - name: Build Windows installer
         run: pnpm --filter @clio-reader/desktop build:win
+
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Usar JDK 17 del runner
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build paquetes y reader mobile
+        run: |
+          set -euo pipefail
+          pnpm build
+          pnpm --filter @clio-reader/mobile build:reader
+          test -s apps/mobile/assets/reader.html
+
+      - name: Generar proyecto Android (expo prebuild)
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Restaurar keystore (si hay secretos)
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Sin secretos de firma (PR desde fork): se firma con la clave de debug."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/clio-release.keystore"
+          test -s "$RUNNER_TEMP/clio-release.keystore"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        working-directory: apps/mobile/android
+        env:
+          SIGNED: ${{ steps.keystore.outputs.signed }}
+          CLIO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CLIO_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CLIO_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$SIGNED" = "true" ]; then
+            export CLIO_ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/clio-release.keystore"
+          fi
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verificar APK
+        env:
+          SIGNED: ${{ steps.keystore.outputs.signed }}
+        run: |
+          set -euo pipefail
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          if [ "$SIGNED" = "true" ] && grep -q "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then
+            echo "Había secretos de firma pero el APK quedó con la clave de debug."
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/clio-release.keystore"
+
+      - name: Upload APK de prueba
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: clio-reader-android-pr
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+          if-no-files-found: error

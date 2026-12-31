@@ -511,12 +511,12 @@ pnpm --filter @clio-reader/desktop generate-icons
 
 ### CI (GitHub Actions)
 
-| Workflow           | Trigger                              | Qué ejecuta                                                                                             |
-| ------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `ci.yml`           | push a `main` + PR + `workflow_call` | format, lint, type-check y tests (gate obligatorio)                                                     |
-| `build-checks.yml` | PR (paths de `apps/desktop/**`)      | `build:linux` + `build:win` (sin artefactos)                                                            |
-| `release.yml`      | push a `main` + manual               | `ci.yml` → versión + notas → builds Linux/Windows/Android (APK firmado) → GitHub Release con SHA256SUMS |
-| `pages.yml`        | push a `main` (`site/**`) + manual   | Página de descargas en GitHub Pages                                                                     |
+| Workflow           | Trigger                                                          | Qué ejecuta                                                                                             |
+| ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ci.yml`           | push a `main` + PR + `workflow_call`                             | format, lint, type-check y tests (gate obligatorio)                                                     |
+| `build-checks.yml` | PR (paths de `apps/desktop/**`, `apps/mobile/**`, `packages/**`) | `build:linux` + `build:win` + APK Android (firmado si hay secretos; artefacto 7 días)                   |
+| `release.yml`      | push a `main` + manual                                           | `ci.yml` → versión + notas → builds Linux/Windows/Android (APK firmado) → GitHub Release con SHA256SUMS |
+| `pages.yml`        | push a `main` (`site/**`) + manual                               | Página de descargas en GitHub Pages                                                                     |
 
 ### Aplicación mobile (Android)
 
@@ -614,7 +614,7 @@ test: add integration tests for progress persistence
 
 - Título descriptivo y conciso
 - Revisión obligatoria antes de merge
-- CI verde: `ci.yml` (format, lint, type-check y tests) y, para cambios en `apps/desktop/**`, `build-checks.yml` (builds Linux y Windows)
+- CI verde: `ci.yml` (format, lint, type-check y tests) y, para cambios en `apps/desktop/**`, `apps/mobile/**` o `packages/**`, `build-checks.yml` (builds Linux, Windows y APK Android)
 - Documentar decisiones técnicas en ADR si aplica
 
 ## 17. Performance objetivo

@@ -408,6 +408,15 @@ cd apps/mobile/android && ./gradlew assembleRelease
 
 ### 6.1 CI: APK en la GitHub Release
 
+En cada PR que toque `apps/mobile/**`, `apps/desktop/**` o `packages/**`,
+`build-checks.yml` (job `build-android`) compila el mismo APK de release sin
+publicarlo: lo firma con el keystore si los secretos están disponibles (PR desde
+el propio repo; falla si aun así queda con la clave de debug) o con la clave de
+debug en PRs desde forks. El APK queda 7 días como artefacto
+`clio-reader-android-pr` del run, útil para probar el PR en un teléfono.
+
+En la release:
+
 `release.yml` → job `build-android` (en paralelo a Linux y Windows):
 
 1. Comprueba que existen los 4 secretos de firma (falla con un mensaje claro si no).
