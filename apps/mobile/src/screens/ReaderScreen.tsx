@@ -485,15 +485,6 @@ export function ReaderScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={handleClose}>
-          <Text style={styles.backButtonText}>← {t('library.tab.library')}</Text>
-        </TouchableOpacity>
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={styles.spacer} />
-      </View>
       <View style={styles.content}>
         {loadError ? (
           <View style={styles.centered}>
@@ -551,36 +542,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#100f18',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingTop: 14,
-    paddingBottom: 10,
-    backgroundColor: '#16141f',
-    borderBottomWidth: 1,
-    borderBottomColor: '#332f47',
-  },
-  backButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  backButtonText: {
-    fontSize: 15,
-    color: '#c9a24b',
-    fontWeight: '600',
-  },
-  title: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#efe9dd',
-    marginHorizontal: 8,
-  },
-  spacer: {
-    width: 84,
   },
   content: {
     flex: 1,

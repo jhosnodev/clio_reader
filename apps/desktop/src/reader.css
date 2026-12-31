@@ -88,6 +88,7 @@ button {
   z-index: 60;
   display: flex;
   flex-direction: column;
+  overflow: clip;
   background: var(--read-bg);
   color: var(--read-tx);
   transform: translateY(100%);
@@ -400,7 +401,7 @@ button {
 }
 
 .zen-exit {
-  position: fixed;
+  position: absolute;
   top: 16px;
   right: 18px;
   z-index: 8;
@@ -1291,11 +1292,38 @@ button.sres {
   .drawer {
     width: 100%;
   }
+  .r-bar {
+    gap: 4px;
+    padding: 10px 8px;
+  }
   .r-title {
-    max-width: 130px;
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+  .r-title span,
+  .r-title small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .r-title + div,
+  .r-sep {
+    display: none;
+  }
+  .r-tools {
+    gap: 0;
   }
   .page {
     padding: 40px var(--read-margin, 20px) 100px;
+  }
+}
+
+@media (hover: none) {
+  .reader.zen .zen-exit {
+    width: 44px;
+    height: 44px;
+    opacity: 0.85;
   }
 }
 
