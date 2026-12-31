@@ -2,7 +2,7 @@
  * themes.ts — Definiciones de paletas de color para Clio Reader
  *
  * Cada paleta define los tokens CSS para modo oscuro.
- * El modo claro es idéntico para todas las paletas (alabastro mármol).
+ * El modo claro es común (alabastro mármol), salvo en las paletas que traen el suyo.
  *
  * RGB decompositions permiten usar rgba() dinámicamente:
  *   rgba(var(--gold-rgb), .35)
@@ -41,9 +41,13 @@ export interface ThemePalette {
     readonly 'ink950-rgb': string;
     readonly 'rose-rgb': string;
   };
+  /** Modo claro propio; si falta, se usa LIGHT_DEFAULTS. */
+  readonly light?: LightTokens;
 }
 
-/* --- Modo claro: idéntico para todas las paletas (alabastro mármol) --- */
+export type LightTokens = Readonly<Record<keyof typeof LIGHT_DEFAULTS, string>>;
+
+/* --- Modo claro común (alabastro mármol) --- */
 export const LIGHT_DEFAULTS = {
   'ink-950': '#eceee9',
   'ink-900': '#f6f7f3',
@@ -70,7 +74,7 @@ export const LIGHT_DEFAULTS = {
 } as const;
 
 /* ==========================================================================
-   10 PALETAS (extraídas de clio-0.html … clio-9.html)
+   11 PALETAS (clio-0 … clio-9 extraídas de los html de referencia; clio-10, Códice)
    ========================================================================== */
 
 const THEMES: readonly ThemePalette[] = [
@@ -394,6 +398,62 @@ const THEMES: readonly ThemePalette[] = [
       'rose-rgb': '195,58,96',
     },
   },
+  {
+    id: 'clio-10',
+    name: 'Códice',
+    dark: {
+      'ink-950': '#1c1613',
+      'ink-900': '#251d19',
+      'ink-850': '#2f2520',
+      'ink-800': '#3a2e27',
+      'ink-700': '#4a3a30',
+      'ink-600': '#5f4b3d',
+      line: '#43352c',
+      gold: '#d9826f',
+      'gold-bright': '#f0c3a8',
+      'gold-dim': '#a05a4a',
+      verdigris: '#c39a63',
+      'verdigris-dim': '#8f7048',
+      rose: '#c98a8a',
+      'tx-hi': '#f4efe4',
+      tx: '#d8cbb8',
+      'tx-lo': '#a89a88',
+      'tx-faint': '#8a7c6c',
+      'on-gold': '#2a100b',
+      'accent-strong': '#f0c3a8',
+      'read-bg': '#f4efe4',
+      'read-tx': '#2b2620',
+      'read-tx-lo': '#7a7266',
+      'gold-rgb': '217,130,111',
+      'verdigris-rgb': '195,154,99',
+      'ink950-rgb': '28,22,19',
+      'rose-rgb': '201,138,138',
+    },
+    light: {
+      'ink-950': '#f4efe4',
+      'ink-900': '#efe7d6',
+      'ink-850': '#fbf8f1',
+      'ink-800': '#e7d9bd',
+      'ink-700': '#d8c7a3',
+      'ink-600': '#c9b48c',
+      line: '#dccfb2',
+      gold: '#8a2c2c',
+      'gold-bright': '#b5563f',
+      'gold-dim': '#8a2c2c',
+      verdigris: '#7a5a1e',
+      'verdigris-dim': '#5f4616',
+      rose: '#8a2c2c',
+      'tx-hi': '#2b2620',
+      tx: '#4a3a2a',
+      'tx-lo': '#6b5a46',
+      'tx-faint': '#8a7a62',
+      'on-gold': '#f4efe4',
+      'accent-strong': '#8a2c2c',
+      'read-bg': '#f4efe4',
+      'read-tx': '#2b2620',
+      'read-tx-lo': '#7a7266',
+    },
+  },
 ];
 
 /* ==========================================================================
@@ -411,6 +471,14 @@ export function getPalette(id: string): ThemePalette {
 /** IDs de todas las paletas */
 export const PALETTE_IDS = THEMES.map((p) => p.id);
 
+/** Tokens del modo pedido: el claro propio de la paleta o el común. */
+export function resolvePaletteTokens(
+  palette: ThemePalette,
+  mode: 'dark' | 'light',
+): Readonly<Record<string, string>> {
+  return mode === 'dark' ? palette.dark : (palette.light ?? LIGHT_DEFAULTS);
+}
+
 /** Extrae "r, g, b" de un hex (#rgb o #rrggbb). */
 export function hexToRgb(hex: string): string {
   const digits = hex.replace('#', '');
@@ -425,7 +493,7 @@ export function hexToRgb(hex: string): string {
  */
 export function buildPaletteCss(paletteId: string, mode: 'dark' | 'light'): string {
   const palette = getPalette(paletteId);
-  const src = mode === 'dark' ? palette.dark : LIGHT_DEFAULTS;
+  const src = resolvePaletteTokens(palette, mode);
   const vars: string[] = [];
   for (const [key, val] of Object.entries(src)) {
     vars.push(`--${key}:${val}`);

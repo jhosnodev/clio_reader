@@ -2,7 +2,7 @@
 
 ## Overview
 
-Permitir al usuario elegir entre 10 paletas de color predefinidas para personalizar la apariencia de la app. Cada paleta redefine los tokens CSS existentes manteniendo la coherencia visual y el contraste. El light mode es idéntico para todas las paletas (alabastro).
+Permitir al usuario elegir entre 11 paletas de color predefinidas para personalizar la apariencia de la app. Cada paleta redefine los tokens CSS existentes manteniendo la coherencia visual y el contraste. El light mode es común (alabastro), salvo en las paletas que traen el suyo en `light` (Códice).
 
 ## Problema anterior
 
@@ -24,18 +24,19 @@ El sistema solo ofrecía dark/light con una paleta fija (tinta + oro viejo + ver
 
 ### Paletas implementadas
 
-| ID     | Nombre | gold    | verdigris | rose    |
-| ------ | ------ | ------- | --------- | ------- |
-| clio-0 | Teal   | #6aae9d | #4f8290   | #9e8e91 |
-| clio-1 | Earth  | #8ab0d8 | #7f7397   | #96687f |
-| clio-2 | Plum   | #cca87b | #5b7d73   | #9c524e |
-| clio-3 | Forest | #a9ab3a | #85b396   | #8f5c3c |
-| clio-4 | Mauve  | #fbb954 | #788a87   | #b0494e |
-| clio-5 | Purple | #c9a24b | #4fa393   | #c17b7b |
-| clio-6 | Slate  | #96a2b3 | #7d8aa0   | #8a8f9e |
-| clio-7 | Violet | #8977c9 | #fc9bd3   | #8fd6e8 |
-| clio-8 | Black  | #be9585 | #5c7a66   | #966f7a |
-| clio-9 | Neon   | #0098db | #ff0546   | #c33a60 |
+| ID      | Nombre | gold    | verdigris | rose    |
+| ------- | ------ | ------- | --------- | ------- |
+| clio-0  | Teal   | #6aae9d | #4f8290   | #9e8e91 |
+| clio-1  | Earth  | #8ab0d8 | #7f7397   | #96687f |
+| clio-2  | Plum   | #cca87b | #5b7d73   | #9c524e |
+| clio-3  | Forest | #a9ab3a | #85b396   | #8f5c3c |
+| clio-4  | Mauve  | #fbb954 | #788a87   | #b0494e |
+| clio-5  | Purple | #c9a24b | #4fa393   | #c17b7b |
+| clio-6  | Slate  | #96a2b3 | #7d8aa0   | #8a8f9e |
+| clio-7  | Violet | #8977c9 | #fc9bd3   | #8fd6e8 |
+| clio-8  | Black  | #be9585 | #5c7a66   | #966f7a |
+| clio-9  | Neon   | #0098db | #ff0546   | #c33a60 |
+| clio-10 | Códice | #d9826f | #c39a63   | #c98a8a |
 
 ### Estructura de una paleta
 
