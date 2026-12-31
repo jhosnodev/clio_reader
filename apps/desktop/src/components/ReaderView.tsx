@@ -1035,7 +1035,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     height: '100vh',
     background: 'var(--ink-950)',
-    fontFamily: '"Hanken Grotesk", system-ui, sans-serif',
+    fontFamily: 'var(--font-ui)',
     position: 'relative',
   },
   webview: {
@@ -1079,7 +1079,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--tx-lo)',
   },
   errorTitle: {
-    fontFamily: '"Fraunces", serif',
+    fontFamily: 'var(--font-ui)',
     fontSize: 18,
     fontWeight: 600,
     color: 'var(--tx-hi)',

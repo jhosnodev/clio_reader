@@ -5,10 +5,27 @@
  * Aquí quedan las helpers de DOM/localStorage propias del escritorio.
  */
 
-import { getPalette, type ThemePalette, LIGHT_DEFAULTS } from '@clio-reader/themes';
+import {
+  ensureReadable,
+  getPalette,
+  pickReadable,
+  resolvePaletteTokens,
+  type ThemePalette,
+} from '@clio-reader/themes';
 
 export * from '@clio-reader/themes';
 export type { ThemePalette };
+
+/** Acento que se lee como texto sobre el fondo, y el color del texto que va encima de él. */
+export function readableAccent(
+  palette: ThemePalette,
+  mode: 'dark' | 'light',
+): { readonly color: string; readonly on: string } {
+  const tokens = resolvePaletteTokens(palette, mode);
+  const background = tokens['ink-950'] as string;
+  const color = ensureReadable(tokens['gold'] as string, background);
+  return { color, on: pickReadable([tokens['on-gold'] as string, background, '#ffffff'], color) };
+}
 
 /**
  * Aplica una paleta al DOM injectando CSS variables como inline style.
@@ -20,7 +37,7 @@ export function applyTheme(paletteId: string, mode: 'dark' | 'light'): void {
   const html = document.documentElement;
 
   const palette = getPalette(paletteId);
-  const src = mode === 'dark' ? palette.dark : LIGHT_DEFAULTS;
+  const src = resolvePaletteTokens(palette, mode);
 
   // Inject CSS variables as inline style
   const cssVars: string[] = [];
@@ -37,6 +54,10 @@ export function applyTheme(paletteId: string, mode: 'dark' | 'light'): void {
   }
   // Texto sobre el velo oscuro de las portadas (rgba(--ink950-rgb)): igual en ambos modos
   cssVars.push(`--scrim-tx:${palette.dark['tx-hi']}`);
+
+  const accent = readableAccent(palette, mode);
+  cssVars.push(`--cx-accent:${accent.color}`);
+  cssVars.push(`--cx-on-accent:${accent.on}`);
 
   html.style.cssText = cssVars.join(';');
 

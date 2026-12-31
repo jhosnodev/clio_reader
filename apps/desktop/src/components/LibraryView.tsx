@@ -1,10 +1,10 @@
 /**
- * LibraryView.tsx — Biblioteca de libros con sidebar
- * Diseño: tinta nocturna + oro viejo + verdigrís
- * Tipos: Fraunces + Hanken Grotesk
+ * LibraryView.tsx — Biblioteca de libros
+ * Diseño: Códice (marco de cuerda, índice y pixel art), teñido por la paleta activa
+ * Tipos: Jacquard 24 + Jersey 15
  */
 
-import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import type {
   Book,
   Bookmark,
@@ -41,9 +41,12 @@ import {
 import { bridgeExtras } from '../bridges/bridge-singleton';
 import { NotesExportDialog } from './NotesExportDialog';
 import { FeedbackPanel } from './FeedbackPanel';
-import type { ThemePalette } from '../themes';
-import { PALETTES } from '../themes';
-import { BrandIcon } from './BrandIcon';
+import { pixelCover } from '../covers';
+import { AboutView } from './codex/AboutView';
+import { CodexHeader, type ViewId } from './codex/CodexHeader';
+import { CodexHome, Greeting, ProgressBar, STATUS_MARKS } from './codex/CodexHome';
+import { ImportMenu } from './codex/ImportMenu';
+import { MuseDrawer, MuseRibbon } from './codex/MuseDrawer';
 import type { ImportNotice, ImportProgress } from '../App';
 import { useT } from '../i18n';
 import { GeneralNotesSection, OpenInObsidianIcon } from './GeneralNotesSection';
@@ -54,41 +57,6 @@ import {
   type MessageKey,
   type Locale,
 } from '@clio-reader/i18n';
-
-/* ==========================================================================
-   Paletas de portada
-   ========================================================================== */
-
-const COVER_PALETTES: [string, string][] = [
-  ['#3a2e5c', '#6b4ea3'],
-  ['#173a34', '#2f6d61'],
-  ['#4a2b2b', '#8a3f3f'],
-  ['#2c3a52', '#4a6a8a'],
-  ['#453520', '#8a6a34'],
-  ['#3a1f2e', '#7a3a55'],
-  ['#1f3a3a', '#3a7a70'],
-  ['#2e2540', '#5a4a8a'],
-  ['#42301a', '#9a6a34'],
-  ['#22303f', '#3f6a8a'],
-];
-const GLYPHS = ['Η', 'Θ', 'Β', 'Α', 'C', '∞', 'H', '⁂', 'Μ', '❦', 'G', 'B', 'Σ', 'Ω', 'Δ', 'Φ'];
-
-function hashStr(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
-}
-function getCoverColors(id: string): [string, string] {
-  return COVER_PALETTES[hashStr(id) % COVER_PALETTES.length] as [string, string];
-}
-function getGlyph(id: string): string {
-  return GLYPHS[hashStr(id) % GLYPHS.length] as string;
-}
-function getAuthorLast(author?: string): string {
-  if (!author) return '';
-  const p = author.split(' ');
-  return (p[p.length - 1] as string) ?? '';
-}
 
 /* ==========================================================================
    Fechas
@@ -102,32 +70,13 @@ function relDate(ts: number, locale: Locale): string {
 }
 
 /* ==========================================================================
-   Status helpers
-   ========================================================================== */
-
-const STATUS_KEYS: Record<ReadingStatus, MessageKey> = {
-  unread: 'library.status.unread',
-  opened: 'library.status.opened',
-  reading: 'library.status.reading',
-};
-
-const STATUS_DOT: Record<ReadingStatus, string> = {
-  unread: 'var(--rose)',
-  opened: 'var(--gold)',
-  reading: 'var(--verdigris)',
-};
-
-/* ==========================================================================
    Props
    ========================================================================== */
-
-type ViewId = 'home' | 'collection' | 'bookmarks' | 'notes';
 
 interface LibraryViewProps {
   readonly books: readonly Book[];
   readonly theme: 'dark' | 'light';
   readonly paletteId: string;
-  readonly palette: ThemePalette;
   readonly repository: LibraryRepository;
   readonly importProgress: ImportProgress | null;
   readonly importNotice: ImportNotice | null;
@@ -152,7 +101,6 @@ export function LibraryView({
   books,
   theme,
   paletteId,
-  palette,
   repository,
   importProgress,
   importNotice,
@@ -167,13 +115,14 @@ export function LibraryView({
   onRemoveBook,
   onLoadBooks,
 }: LibraryViewProps): JSX.Element {
+  const { t } = useT();
   const [activeView, setActiveView] = useState<ViewId>('home');
   const [colStatusFilter, setColStatusFilter] = useState<'all' | ReadingStatus>('all');
   const [colFormatFilter, setColFormatFilter] = useState<string>('all');
   const [colLanguageFilter, setColLanguageFilter] = useState<string>('all');
   const [colSort, setColSort] = useState<string>('title');
   const [colQuery, setColQuery] = useState('');
-  const [homeSearch, setHomeSearch] = useState('');
+  const [museOpen, setMuseOpen] = useState(false);
   const [progressMap, setProgressMap] = useState<Map<string, ReadingProgress>>(new Map());
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
@@ -226,649 +175,130 @@ export function LibraryView({
 
   const readingCount = countReadingBooks(books);
 
-  const handleHomeSearchFocus = () => {
-    setColQuery(homeSearch);
-    setColStatusFilter('all');
-    setColFormatFilter('all');
-    setColLanguageFilter('all');
-    setActiveView('collection');
-    setHomeSearch('');
+  const handleQueryChange = (query: string): void => {
+    if (activeView !== 'collection') {
+      setColStatusFilter('all');
+      setColFormatFilter('all');
+      setColLanguageFilter('all');
+      setActiveView('collection');
+    }
+    setColQuery(query);
   };
 
+  const closeMuse = useCallback(() => setMuseOpen(false), []);
+
   return (
-    <div style={S.app} className="app" data-app-theme={theme}>
-      <Rail
-        active={activeView}
-        onChange={setActiveView}
-        theme={theme}
-        paletteId={paletteId}
-        palette={palette}
-        locale={locale}
-        onToggleTheme={onToggleTheme}
-        onSetPalette={onSetPalette}
-        onSetLocale={onSetLocale}
-        onOpenFeedback={() => setFeedbackOpen(true)}
-      />
-      <main style={S.stage}>
-        {importNotice && (
-          <ImportNoticeBanner notice={importNotice} onDismiss={onDismissImportNotice} />
-        )}
-        {activeView === 'home' && (
-          <HomeView
-            books={books}
-            recentBooks={recentBooks}
-            addedBooks={addedBooks}
-            readingCount={readingCount}
-            searchValue={homeSearch}
-            progressMap={progressMap}
-            importProgress={importProgress}
-            onSearchChange={setHomeSearch}
-            onSearchFocus={handleHomeSearchFocus}
-            onOpen={onOpenBook}
-            onRemove={onRemoveBook}
+    <div className="app" data-app-theme={theme}>
+      <div className="cx-stage">
+        <div className="cx-frame cx-cord">
+          <CodexHeader
+            active={activeView}
+            theme={theme}
+            paletteId={paletteId}
+            locale={locale}
+            query={colQuery}
+            onQueryChange={handleQueryChange}
+            onChange={setActiveView}
+            onToggleTheme={onToggleTheme}
+            onSetPalette={onSetPalette}
+            onSetLocale={onSetLocale}
+            onOpenFeedback={() => setFeedbackOpen(true)}
             onImportFiles={onImportFiles}
             onImportFolder={onImportFolder}
-            onSaveRank={handleSaveRank}
           />
-        )}
-        {activeView === 'collection' && (
-          <CollectionView
-            books={colList}
-            totalCount={books.length}
-            readingCount={readingCount}
-            statusFilter={colStatusFilter}
-            formatFilter={colFormatFilter}
-            languageFilter={colLanguageFilter}
-            sort={colSort}
-            query={colQuery}
-            availableLanguages={availableLanguages}
-            progressMap={progressMap}
-            onStatusFilterChange={setColStatusFilter}
-            onFormatFilterChange={setColFormatFilter}
-            onLanguageFilterChange={setColLanguageFilter}
-            onSortChange={setColSort}
-            onQueryChange={setColQuery}
-            onOpen={onOpenBook}
-            onRemove={onRemoveBook}
-            onSaveRank={handleSaveRank}
-          />
-        )}
-        {activeView === 'bookmarks' && (
-          <BookmarksView books={books} repository={repository} onOpen={onOpenBook} />
-        )}
-        {activeView === 'notes' && (
-          <NotesView books={books} repository={repository} onOpen={onOpenBook} />
-        )}
-      </main>
+          <main key={activeView} style={S.stage}>
+            {importNotice && (
+              <ImportNoticeBanner notice={importNotice} onDismiss={onDismissImportNotice} />
+            )}
+            {importProgress && <ImportProgressBar progress={importProgress} />}
+            {activeView === 'home' &&
+              (books.length === 0 ? (
+                <>
+                  <Greeting />
+                  <EmptyState onImportFiles={onImportFiles} onImportFolder={onImportFolder} />
+                </>
+              ) : (
+                <CodexHome
+                  bookCount={books.length}
+                  recentBooks={recentBooks}
+                  addedBooks={addedBooks}
+                  readingCount={readingCount}
+                  progressMap={progressMap}
+                  onOpen={onOpenBook}
+                  onSeeCollection={() => setActiveView('collection')}
+                  onSeeAbout={() => setActiveView('about')}
+                />
+              ))}
+            {activeView === 'collection' && (
+              <CollectionView
+                books={colList}
+                totalCount={books.length}
+                readingCount={readingCount}
+                statusFilter={colStatusFilter}
+                formatFilter={colFormatFilter}
+                languageFilter={colLanguageFilter}
+                sort={colSort}
+                availableLanguages={availableLanguages}
+                progressMap={progressMap}
+                onStatusFilterChange={setColStatusFilter}
+                onFormatFilterChange={setColFormatFilter}
+                onLanguageFilterChange={setColLanguageFilter}
+                onSortChange={setColSort}
+                onOpen={onOpenBook}
+                onRemove={onRemoveBook}
+                onSaveRank={handleSaveRank}
+              />
+            )}
+            {activeView === 'bookmarks' && (
+              <BookmarksView books={books} repository={repository} onOpen={onOpenBook} />
+            )}
+            {activeView === 'notes' && (
+              <NotesView books={books} repository={repository} onOpen={onOpenBook} />
+            )}
+            {activeView === 'about' && (
+              <>
+                <PageHead title={t('about.title')} />
+                <AboutView />
+              </>
+            )}
+          </main>
+        </div>
+        {activeView === 'home' && <MuseRibbon onOpen={() => setMuseOpen(true)} />}
+        {museOpen && <MuseDrawer onClose={closeMuse} />}
+      </div>
       <FeedbackPanel open={feedbackOpen} area="library" onClose={() => setFeedbackOpen(false)} />
     </div>
   );
 }
 
-/* ==========================================================================
-   Rail (sidebar de navegación)
-   ========================================================================== */
-
-function Rail({
-  active,
-  onChange,
-  theme,
-  paletteId,
-  palette,
-  locale,
-  onToggleTheme,
-  onSetPalette,
-  onSetLocale,
-  onOpenFeedback,
+function PageHead({
+  title,
+  subtitle,
 }: {
-  readonly active: ViewId;
-  readonly onChange: (v: ViewId) => void;
-  readonly theme: 'dark' | 'light';
-  readonly paletteId: string;
-  readonly palette: ThemePalette;
-  readonly locale: Locale;
-  readonly onToggleTheme: () => void;
-  readonly onSetPalette: (id: string) => void;
-  readonly onSetLocale: (locale: Locale) => void;
-  readonly onOpenFeedback: () => void;
+  readonly title: string;
+  readonly subtitle?: string;
 }): JSX.Element {
-  const { t } = useT();
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [showPalettePicker, setShowPalettePicker] = useState(false);
-  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
-
-  const items: { id: ViewId; labelKey: MessageKey; icon: JSX.Element }[] = [
-    {
-      id: 'home',
-      labelKey: 'library.rail.home',
-      icon: (
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M3 10.5 12 3l9 7.5" />
-          <path d="M5 9.5V20h14V9.5" />
-          <path d="M9.5 20v-6h5v6" />
-        </svg>
-      ),
-    },
-    {
-      id: 'collection',
-      labelKey: 'library.rail.collection',
-      icon: (
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x="4" y="4" width="6.5" height="16" rx="1" />
-          <rect x="13.5" y="4" width="6.5" height="16" rx="1" />
-          <path d="M7.2 8h.01M16.7 8h.01" />
-        </svg>
-      ),
-    },
-    {
-      id: 'bookmarks',
-      labelKey: 'library.rail.bookmarks',
-      icon: (
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M6 4h12v16l-6-4-6 4z" />
-        </svg>
-      ),
-    },
-    {
-      id: 'notes',
-      labelKey: 'library.rail.notes',
-      icon: (
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M4 5h16v11l-4 4H4z" />
-          <path d="M16 20v-4h4" />
-          <path d="M8 9h8M8 13h5" />
-        </svg>
-      ),
-    },
-  ];
-
   return (
-    <aside style={S.rail}>
-      <div style={S.brand} title="Clio">
-        <BrandIcon color={palette.dark.gold} size={26} />
+    <header style={S.topbar}>
+      <div style={S.headRow}>
+        <h1 style={S.h1}>{title}</h1>
+        <div className="cx-divider" aria-hidden="true" />
       </div>
-
-      <nav style={S.nav}>
-        {items.map((it) => {
-          const isActive = active === it.id;
-          return (
-            <div key={it.id} style={{ position: 'relative' }}>
-              <button
-                style={{
-                  ...S.navBtn,
-                  ...(isActive ? S.navBtnActive : {}),
-                }}
-                onClick={() => onChange(it.id)}
-                onMouseEnter={() => setHovered(it.id)}
-                onMouseLeave={() => setHovered(null)}
-                aria-label={t(it.labelKey)}
-              >
-                {it.icon}
-              </button>
-              {isActive && <div style={S.navIndicator} />}
-              {hovered === it.id && <span style={S.tooltip}>{t(it.labelKey)}</span>}
-            </div>
-          );
-        })}
-      </nav>
-
-      {/* Palette selector */}
-      <div style={{ position: 'relative' }}>
-        <button
-          style={{
-            ...S.navBtn,
-            background: palette.dark['ink-950'],
-            border: `2px solid ${palette.dark.gold}`,
-          }}
-          onClick={() => setShowPalettePicker(!showPalettePicker)}
-          onMouseEnter={() => setHovered('palette')}
-          onMouseLeave={() => setHovered(null)}
-          aria-label={t('library.rail.themeSelect')}
-        >
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={palette.dark.gold}
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <circle cx="12" cy="12" r="4" />
-          </svg>
-        </button>
-        {hovered === 'palette' && <span style={S.tooltip}>{t('library.rail.theme')}</span>}
-        {showPalettePicker && (
-          <div style={S.palettePopover}>
-            <div style={S.palettePopoverTitle}>{t('library.rail.theme')}</div>
-            <div style={S.paletteGrid}>
-              {PALETTES.map((p) => (
-                <button
-                  key={p.id}
-                  style={{
-                    ...S.paletteSwatch,
-                    background: p.dark['ink-950'],
-                    borderColor: p.id === paletteId ? p.dark.gold : 'transparent',
-                  }}
-                  onClick={() => {
-                    onSetPalette(p.id);
-                    setShowPalettePicker(false);
-                  }}
-                  title={p.name}
-                >
-                  <div style={{ ...S.paletteSwatchAccent, background: p.dark.gold }} />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Feedback */}
-      <button
-        style={{
-          ...S.navBtn,
-          color: theme === 'dark' ? palette.dark['gold-dim'] : palette.dark.gold,
-        }}
-        onClick={onOpenFeedback}
-        onMouseEnter={() => setHovered('feedback')}
-        onMouseLeave={() => setHovered(null)}
-        aria-label={t('feedback.title')}
-      >
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-        </svg>
-        {hovered === 'feedback' && <span style={S.tooltip}>{t('feedback.title')}</span>}
-      </button>
-
-      {/* Theme toggle (dark/light) */}
-      <button
-        className="theme-toggle"
-        style={{
-          ...S.navBtn,
-          color: theme === 'dark' ? palette.dark['gold-dim'] : palette.dark.gold,
-        }}
-        onClick={onToggleTheme}
-        onMouseEnter={() => setHovered('theme')}
-        onMouseLeave={() => setHovered(null)}
-        aria-label={
-          theme === 'dark' ? t('library.rail.themeToLight') : t('library.rail.themeToDark')
-        }
-      >
-        <svg
-          className="i-sun"
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="12" cy="12" r="4.2" />
-          <path d="M12 2.5v2.4M12 19.1v2.4M4.4 4.4l1.7 1.7M17.9 17.9l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.4 19.6l1.7-1.7M17.9 6.1l1.7-1.7" />
-        </svg>
-        <svg
-          className="i-moon"
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M20 14.5A8 8 0 1 1 9.5 4a6.3 6.3 0 0 0 10.5 10.5z" />
-        </svg>
-        {hovered === 'theme' && (
-          <span style={S.tooltip}>
-            {theme === 'dark' ? t('library.rail.themeLight') : t('library.rail.themeDark')}
-          </span>
-        )}
-      </button>
-
-      {/* Language selector */}
-      <div style={{ position: 'relative' }}>
-        <button
-          style={{
-            ...S.navBtn,
-            color: theme === 'dark' ? palette.dark['gold-dim'] : palette.dark.gold,
-          }}
-          onClick={() => setShowLanguagePicker(!showLanguagePicker)}
-          onMouseEnter={() => setHovered('language')}
-          onMouseLeave={() => setHovered(null)}
-          aria-label={t('library.rail.languageSelect')}
-        >
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <path d="M2 12h20" />
-            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-          </svg>
-          {hovered === 'language' && <span style={S.tooltip}>{t('library.rail.language')}</span>}
-        </button>
-        {showLanguagePicker && (
-          <div style={S.palettePopover}>
-            <div style={S.palettePopoverTitle}>{t('library.rail.language')}</div>
-            <div style={S.languageOptions}>
-              {(
-                [
-                  { id: 'es', label: 'Español' },
-                  { id: 'en', label: 'English' },
-                ] as const
-              ).map((option) => (
-                <button
-                  key={option.id}
-                  aria-pressed={locale === option.id}
-                  style={{
-                    ...S.languageOption,
-                    background: palette.dark['ink-950'],
-                    borderColor: locale === option.id ? palette.dark.gold : 'transparent',
-                    color: palette.dark.gold,
-                  }}
-                  onClick={() => {
-                    onSetLocale(option.id);
-                    setShowLanguagePicker(false);
-                  }}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </aside>
+      {subtitle && <div style={S.sub}>{subtitle}</div>}
+    </header>
   );
 }
 
-/* ==========================================================================
-   Home View
-   ========================================================================== */
-
-function HomeView({
-  books,
-  recentBooks,
-  addedBooks,
-  readingCount,
-  searchValue,
-  progressMap,
-  importProgress,
-  onSearchChange,
-  onSearchFocus,
-  onOpen,
-  onRemove,
-  onImportFiles,
-  onImportFolder,
-  onSaveRank,
-}: {
-  books: readonly Book[];
-  recentBooks: readonly Book[];
-  addedBooks: readonly Book[];
-  readingCount: number;
-  searchValue: string;
-  progressMap: Map<string, ReadingProgress>;
-  importProgress: ImportProgress | null;
-  onSearchChange: (v: string) => void;
-  onSearchFocus: () => void;
-  onOpen: (b: Book) => void;
-  onRemove: (id: string, title: string) => void;
-  onImportFiles: () => void;
-  onImportFolder: () => void;
-  onSaveRank: (bookId: string, rank: Rank) => void;
-}): JSX.Element {
+function ImportProgressBar({ progress }: { readonly progress: ImportProgress }): JSX.Element {
   const { t, tp } = useT();
-  const h = new Date().getHours();
-  const greetingKey: MessageKey =
-    h < 6
-      ? 'library.greeting.evening'
-      : h < 13
-        ? 'library.greeting.morning'
-        : h < 20
-          ? 'library.greeting.afternoon'
-          : 'library.greeting.evening';
-
-  const [showImportMenu, setShowImportMenu] = useState(false);
-  const importMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (importMenuRef.current && !importMenuRef.current.contains(event.target as Node)) {
-        setShowImportMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  if (books.length === 0) {
-    return (
-      <div style={S.wrap}>
-        <header style={S.topbar}>
-          <div>
-            <h1 style={S.h1}>{t(greetingKey)}</h1>
-            <div style={S.sub}>{t('library.tagline')}</div>
-          </div>
-        </header>
-        <div style={S.meander} />
-        <EmptyState onImportFiles={onImportFiles} onImportFolder={onImportFolder} />
-      </div>
-    );
-  }
-
+  const done = progress.imported + progress.skipped;
   return (
-    <div style={S.wrap}>
-      <header style={S.topbar}>
-        <div>
-          <h1 style={S.h1}>{t(greetingKey)}</h1>
-          <div style={S.sub}>{t('library.tagline')}</div>
-        </div>
-        <div style={{ flex: 1 }} />
-        <div style={{ position: 'relative' }} ref={importMenuRef}>
-          <button style={S.importBtn} onClick={() => setShowImportMenu(!showImportMenu)}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            {t('library.import')}
-          </button>
-          {showImportMenu && (
-            <div style={S.importMenu}>
-              <button
-                style={S.importMenuItem}
-                onClick={() => {
-                  setShowImportMenu(false);
-                  onImportFiles();
-                }}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                </svg>
-                {t('library.import.files')}
-              </button>
-              <button
-                style={S.importMenuItem}
-                onClick={() => {
-                  setShowImportMenu(false);
-                  onImportFolder();
-                }}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                </svg>
-                {t('library.import.folder')}
-              </button>
-            </div>
-          )}
-        </div>
-        <label style={S.search}>
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            style={S.searchInput}
-            placeholder={t('library.search.placeholder')}
-            value={searchValue}
-            onChange={(e) => onSearchChange(e.target.value)}
-            onFocus={onSearchFocus}
-          />
-        </label>
-      </header>
-      {importProgress && (
-        <div style={S.importProgress}>
-          <div style={S.importProgressBar}>
-            <div
-              style={{
-                ...S.importProgressFill,
-                width: `${((importProgress.imported + importProgress.skipped) / importProgress.total) * 100}%`,
-              }}
-            />
-          </div>
-          <div style={S.importProgressText}>
-            {t('library.import.progress', {
-              current: importProgress.current,
-              done: importProgress.imported + importProgress.skipped,
-              total: importProgress.total,
-            })}
-            {importProgress.skipped > 0 && (
-              <span style={{ color: 'var(--gold)', marginLeft: 8 }}>
-                {tp('library.import.skipped', importProgress.skipped)}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-      <div style={S.meander} />
-
-      {recentBooks.length > 0 && (
-        <section style={{ marginBottom: 44 }}>
-          <SectionHead
-            title={t('library.section.continue')}
-            count={tp('library.section.inProgress', readingCount)}
-          />
-          <div style={S.row}>
-            {recentBooks.map((b) => (
-              <BookCard
-                key={b.id}
-                book={b}
-                progress={progressMap.get(b.id)}
-                onOpen={onOpen}
-                onRemove={onRemove}
-                onSaveRank={onSaveRank}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section>
-        <SectionHead title={t('library.section.recent')} count={t('library.section.lastSix')} />
-        <div style={S.row}>
-          {addedBooks.map((b) => (
-            <BookCard
-              key={b.id}
-              book={b}
-              progress={progressMap.get(b.id)}
-              onOpen={onOpen}
-              onRemove={onRemove}
-              onSaveRank={onSaveRank}
-            />
-          ))}
-        </div>
-      </section>
+    <div style={S.importProgress} role="status">
+      <ProgressBar percent={Math.round((done / progress.total) * 100)} />
+      <div style={S.importProgressText}>
+        {t('library.import.progress', { current: progress.current, done, total: progress.total })}
+        {progress.skipped > 0 && ` ${tp('library.import.skipped', progress.skipped)}`}
+      </div>
     </div>
   );
 }
@@ -913,14 +343,12 @@ function CollectionView({
   formatFilter,
   languageFilter,
   sort,
-  query,
   availableLanguages,
   progressMap,
   onStatusFilterChange,
   onFormatFilterChange,
   onLanguageFilterChange,
   onSortChange,
-  onQueryChange,
   onOpen,
   onRemove,
   onSaveRank,
@@ -932,50 +360,23 @@ function CollectionView({
   formatFilter: string;
   languageFilter: string;
   sort: string;
-  query: string;
   availableLanguages: readonly string[];
   progressMap: Map<string, ReadingProgress>;
   onStatusFilterChange: (f: 'all' | ReadingStatus) => void;
   onFormatFilterChange: (f: string) => void;
   onLanguageFilterChange: (f: string) => void;
   onSortChange: (s: string) => void;
-  onQueryChange: (q: string) => void;
   onOpen: (b: Book) => void;
   onRemove: (id: string, title: string) => void;
   onSaveRank: (bookId: string, rank: Rank) => void;
 }): JSX.Element {
   const { t } = useT();
   return (
-    <div style={S.wrap}>
-      <header style={S.topbar}>
-        <div>
-          <h1 style={S.h1}>{t('library.collection.title')}</h1>
-          <div style={S.sub}>
-            {t('library.collection.subtitle', { total: totalCount, reading: readingCount })}
-          </div>
-        </div>
-        <div style={{ flex: 1 }} />
-        <label style={S.search}>
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            style={S.searchInput}
-            placeholder={t('library.collection.search')}
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-          />
-        </label>
-      </header>
+    <div>
+      <PageHead
+        title={t('library.collection.title')}
+        subtitle={t('library.collection.subtitle', { total: totalCount, reading: readingCount })}
+      />
 
       {/* Fila 1: chips de estado */}
       <div style={S.chips}>
@@ -1129,14 +530,8 @@ function BookmarksView({
 
   if (loading) {
     return (
-      <div style={S.wrap}>
-        <header style={S.topbar}>
-          <div>
-            <h1 style={S.h1}>{t('library.bookmarks.title')}</h1>
-            <div style={S.sub}>{t('library.bookmarks.subtitle')}</div>
-          </div>
-        </header>
-        <div style={S.meander} />
+      <div>
+        <PageHead title={t('library.bookmarks.title')} subtitle={t('library.bookmarks.subtitle')} />
         <div style={S.emptyBookmarks}>
           <div style={{ ...S.spinner, width: 24, height: 24 }} aria-hidden="true" />
           <p style={S.emptyHint}>{t('library.bookmarks.loading')}</p>
@@ -1147,14 +542,8 @@ function BookmarksView({
 
   if (bookmarks.length === 0) {
     return (
-      <div style={S.wrap}>
-        <header style={S.topbar}>
-          <div>
-            <h1 style={S.h1}>{t('library.bookmarks.title')}</h1>
-            <div style={S.sub}>{t('library.bookmarks.subtitle')}</div>
-          </div>
-        </header>
-        <div style={S.meander} />
+      <div>
+        <PageHead title={t('library.bookmarks.title')} subtitle={t('library.bookmarks.subtitle')} />
         <div style={S.emptyBookmarks}>
           <svg
             width="40"
@@ -1176,14 +565,11 @@ function BookmarksView({
   }
 
   return (
-    <div style={S.wrap}>
-      <header style={S.topbar}>
-        <div>
-          <h1 style={S.h1}>{t('library.bookmarks.title')}</h1>
-          <div style={S.sub}>{tp('library.bookmarks.count', bookmarks.length)}</div>
-        </div>
-      </header>
-      <div style={S.meander} />
+    <div>
+      <PageHead
+        title={t('library.bookmarks.title')}
+        subtitle={tp('library.bookmarks.count', bookmarks.length)}
+      />
       <div style={S.bookmarksList}>
         {bookmarks.map((bookmark) => (
           <div key={bookmark.id} style={S.bookmarkItem}>
@@ -1202,7 +588,7 @@ function BookmarksView({
                   height="16"
                   viewBox="0 0 24 24"
                   fill="none"
-                  stroke="var(--gold)"
+                  stroke="var(--cx-accent)"
                   strokeWidth="1.7"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -1278,7 +664,7 @@ type AnnotationItemKind = 'note' | 'highlight';
 
 const NOTICE_KINDS: Record<'success' | 'warn' | 'error', React.CSSProperties> = {
   success: { borderColor: 'var(--verdigris)' },
-  warn: { borderColor: 'var(--gold)' },
+  warn: { borderColor: 'var(--cx-accent)' },
   error: { borderColor: 'var(--rose)' },
 };
 
@@ -1596,14 +982,8 @@ function NotesView({
 
   if (books.length === 0) {
     return (
-      <div style={S.wrap}>
-        <header style={S.topbar}>
-          <div>
-            <h1 style={S.h1}>{t('library.notes.title')}</h1>
-            <div style={S.sub}>{t('library.notes.subtitle')}</div>
-          </div>
-        </header>
-        <div style={S.meander} />
+      <div>
+        <PageHead title={t('library.notes.title')} subtitle={t('library.notes.subtitle')} />
         <div style={S.emptyBookmarks}>
           <svg
             width="40"
@@ -1627,20 +1007,15 @@ function NotesView({
   }
 
   return (
-    <div style={S.wrap}>
-      <header style={S.topbar}>
-        <div>
-          <h1 style={S.h1}>{t('library.notes.titleFull')}</h1>
-          <div style={S.sub}>
-            {t('library.notes.summary', {
-              notes: tp('library.notes.count', notes.length),
-              highlights: tp('library.highlights.count', highlights.length),
-              book: bookTitle(selectedBookId),
-            })}
-          </div>
-        </div>
-      </header>
-      <div style={S.meander} />
+    <div>
+      <PageHead
+        title={t('library.notes.titleFull')}
+        subtitle={t('library.notes.summary', {
+          notes: tp('library.notes.count', notes.length),
+          highlights: tp('library.highlights.count', highlights.length),
+          book: bookTitle(selectedBookId),
+        })}
+      />
 
       <div style={S.notesToolbar}>
         <select
@@ -1765,7 +1140,7 @@ function NotesView({
                       height="16"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="var(--gold)"
+                      stroke="var(--cx-accent)"
                       strokeWidth="1.7"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1854,19 +1229,6 @@ function EmptyState({
   readonly onImportFolder: () => void;
 }): JSX.Element {
   const { t } = useT();
-  const [showImportMenu, setShowImportMenu] = useState(false);
-  const importMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (importMenuRef.current && !importMenuRef.current.contains(event.target as Node)) {
-        setShowImportMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
   return (
     <div style={S.empty}>
       <svg
@@ -1883,74 +1245,11 @@ function EmptyState({
       </svg>
       <h3 style={S.emptyTitle}>{t('library.notes.emptyBooks')}</h3>
       <p style={S.emptyHint}>{t('library.notes.emptyBooksHint')}</p>
-      <div style={{ position: 'relative' }} ref={importMenuRef}>
-        <button style={S.emptyBtn} onClick={() => setShowImportMenu(!showImportMenu)}>
-          {t('library.import.book')}
-        </button>
-        {showImportMenu && (
-          <div style={S.importMenu}>
-            <button
-              style={S.importMenuItem}
-              onClick={() => {
-                setShowImportMenu(false);
-                onImportFiles();
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
-              {t('library.import.files')}
-            </button>
-            <button
-              style={S.importMenuItem}
-              onClick={() => {
-                setShowImportMenu(false);
-                onImportFolder();
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-              </svg>
-              {t('library.import.folder')}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SectionHead({
-  title,
-  count,
-}: {
-  readonly title: string;
-  readonly count: string;
-}): JSX.Element {
-  return (
-    <div style={S.sectionHead}>
-      <span style={S.sectionAccent} />
-      <h2 style={S.sectionTitle}>{title}</h2>
-      <span style={S.sectionCount}>{count}</span>
+      <ImportMenu
+        label={t('library.import.book')}
+        onImportFiles={onImportFiles}
+        onImportFolder={onImportFolder}
+      />
     </div>
   );
 }
@@ -1973,11 +1272,6 @@ function BookCard({ book, progress, onOpen, onRemove, onSaveRank }: BookCardProp
   const [hoverRank, setHoverRank] = useState<number | null>(null);
   const isMissing = book.status === 'missing';
   const status = getReadingStatus(book);
-  const statusLabel = t(STATUS_KEYS[status]);
-  const statusDot = STATUS_DOT[status];
-  const [c1, c2] = getCoverColors(book.id);
-  const glyph = getGlyph(book.id);
-  const authorLast = getAuthorLast(book.author);
   const progressPercent = progress ? Math.round(progress.percent * 100) : 0;
 
   const handleKey = (e: React.KeyboardEvent) => {
@@ -2035,7 +1329,6 @@ function BookCard({ book, progress, onOpen, onRemove, onSaveRank }: BookCardProp
       style={{
         ...S.card,
         opacity: isMissing ? 0.5 : 1,
-        transform: hovered ? 'translateY(-4px)' : undefined,
       }}
       onClick={() => onOpen(book)}
       onKeyDown={handleKey}
@@ -2048,55 +1341,21 @@ function BookCard({ book, progress, onOpen, onRemove, onSaveRank }: BookCardProp
       <div
         style={{
           ...S.cover,
-          background: book.coverImage ? undefined : `linear-gradient(150deg, ${c1}, ${c2})`,
-          boxShadow: hovered
-            ? '0 22px 46px -16px rgba(0,0,0,.9), inset 0 0 0 1px rgba(230,200,116,.35)'
-            : '0 12px 30px -14px rgba(0,0,0,.85), inset 0 0 0 1px rgba(255,255,255,.05)',
+          boxShadow: hovered ? '0 0 0 4px var(--cx-accent)' : '0 0 0 2px var(--ink-600)',
         }}
       >
-        {book.coverImage ? (
-          <img
-            src={book.coverImage}
-            alt={book.title}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              position: 'absolute',
-              top: 0,
-              left: 0,
-            }}
-          />
-        ) : (
-          <div style={S.coverArt}>
-            <div style={S.coverAuthor}>{authorLast}</div>
-            <div style={S.coverTitle}>{book.title}</div>
-            <div style={S.coverGlyph}>{glyph}</div>
-          </div>
-        )}
-        <span style={S.docType}>{book.format.toUpperCase()}</span>
-        <span style={S.statusTag}>
-          <span
-            style={{
-              ...S.dot,
-              backgroundColor: statusDot,
-              boxShadow:
-                status === 'reading'
-                  ? '0 0 0 3px rgba(133,179,150,.25)'
-                  : status === 'opened'
-                    ? '0 0 0 3px rgba(169,171,58,.25)'
-                    : 'none',
-            }}
-          />
-          {statusLabel}
-        </span>
-        {status === 'reading' && progressPercent > 0 && (
-          <div style={S.coverProgress}>
-            <div style={{ ...S.coverProgressFill, width: `${progressPercent}%` }} />
-          </div>
-        )}
+        <img
+          className={book.coverImage ? undefined : 'cx-pixel'}
+          src={book.coverImage ?? pixelCover(book.id)}
+          alt=""
+          style={S.coverImg}
+        />
       </div>
       <div style={S.cardBody}>
+        <div style={{ color: status === 'reading' ? 'var(--cx-accent)' : 'var(--tx)' }}>
+          <span aria-hidden="true">{STATUS_MARKS[status].glyph} </span>
+          {t(STATUS_MARKS[status].key)} · {book.format.toUpperCase()}
+        </div>
         <div style={S.cardTitle}>{book.title}</div>
         {book.author && <div style={S.cardAuthor}>{book.author}</div>}
         <div style={S.cardMeta}>
@@ -2139,12 +1398,8 @@ function BookCard({ book, progress, onOpen, onRemove, onSaveRank }: BookCardProp
               {t('library.card.added', { when: relDate(book.addedAt, locale) })}
             </>
           )}
-          {progressPercent > 0 && (
-            <span style={{ marginLeft: 8, color: 'var(--verdigris)' }}>
-              {t('library.card.progress', { percent: progressPercent })}
-            </span>
-          )}
         </div>
+        {progressPercent > 0 && <ProgressBar percent={progressPercent} />}
         <div style={S.cardFooter}>
           <div
             style={S.starRating}
@@ -2157,7 +1412,7 @@ function BookCard({ book, progress, onOpen, onRemove, onSaveRank }: BookCardProp
             <svg width="0" height="0" style={{ position: 'absolute' }}>
               <defs>
                 <linearGradient id={gradientId}>
-                  <stop offset="50%" stopColor="var(--gold)" />
+                  <stop offset="50%" stopColor="var(--cx-accent)" />
                   <stop offset="50%" stopColor="var(--line)" />
                 </linearGradient>
               </defs>
@@ -2180,7 +1435,9 @@ function BookCard({ book, progress, onOpen, onRemove, onSaveRank }: BookCardProp
                     width="16"
                     height="16"
                     viewBox="0 0 24 24"
-                    fill={isFull ? 'var(--gold)' : isHalf ? `url(#${gradientId})` : 'var(--line)'}
+                    fill={
+                      isFull ? 'var(--cx-accent)' : isHalf ? `url(#${gradientId})` : 'var(--line)'
+                    }
                     stroke="none"
                   >
                     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
@@ -2232,207 +1489,29 @@ function BookCard({ book, progress, onOpen, onRemove, onSaveRank }: BookCardProp
    ========================================================================== */
 
 const S: Record<string, React.CSSProperties> = {
-  app: {
-    display: 'flex',
-    height: '100vh',
-    background:
-      'radial-gradient(1200px 600px at 80% -10%, rgba(var(--verdigris-rgb),.06), transparent 60%), radial-gradient(1000px 500px at -5% 110%, rgba(var(--gold-rgb),.06), transparent 55%), var(--ink-950)',
-    fontFamily: '"Hanken Grotesk", system-ui, sans-serif',
-    color: 'var(--tx)',
-    transition: 'background .3s var(--ease)',
-  },
-
-  /* --- Rail --- */
-  rail: {
-    width: 76,
-    flexShrink: 0,
-    background: 'linear-gradient(180deg, var(--ink-900), var(--ink-950))',
-    borderRight: '1px solid var(--line)',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    padding: '18px 0',
-    gap: 6,
-    position: 'relative',
-    zIndex: 20,
-  },
-  brand: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    display: 'grid',
-    placeItems: 'center',
-    marginBottom: 18,
-    background: 'radial-gradient(120% 120% at 30% 20%, var(--ink-800), var(--ink-950))',
-    border: '1px solid var(--gold-dim)',
-    boxShadow: 'inset 0 1px 0 rgba(var(--gold-rgb),.25), 0 6px 18px -8px rgba(0,0,0,.8)',
-    position: 'relative',
-    overflow: 'hidden',
-    boxSizing: 'border-box',
-  },
-  nav: { display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'center', flex: 1 },
-  navBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 13,
-    display: 'grid',
-    placeItems: 'center',
-    color: 'var(--tx-lo)',
-    position: 'relative',
-    transition: '.22s cubic-bezier(.22,.61,.36,1)',
-    cursor: 'pointer',
-    background: 'none',
-    border: 'none',
-    padding: 0,
-  },
-  navBtnActive: {
-    color: 'var(--on-gold)',
-    background: 'linear-gradient(180deg, var(--gold-bright), var(--gold))',
-  },
-  navIndicator: {
-    position: 'absolute',
-    left: -18,
-    top: '50%',
-    transform: 'translateY(-50%)',
-    width: 4,
-    height: 22,
-    borderRadius: '0 4px 4px 0',
-    background: 'var(--gold-bright)',
-  },
-  tooltip: {
-    position: 'absolute',
-    left: 58,
-    top: '50%',
-    transform: 'translateY(-50%)',
-    background: 'var(--ink-800)',
-    color: 'var(--tx-hi)',
-    border: '1px solid var(--line)',
-    padding: '6px 11px',
-    borderRadius: 9,
-    fontSize: 12.5,
-    whiteSpace: 'nowrap',
-    zIndex: 40,
-    boxShadow: '0 18px 50px -20px rgba(0,0,0,.7)',
-    fontWeight: 500,
-  },
-
-  /* --- Stage --- */
-  stage: { flex: 1, position: 'relative', overflow: 'hidden' },
-  wrap: {
-    maxWidth: 1180,
-    margin: '0 auto',
-    padding: '34px 40px 60px',
-    height: '100%',
-    overflowY: 'auto',
-  } as React.CSSProperties,
-
-  /* --- Topbar --- */
-  topbar: { display: 'flex', alignItems: 'center', gap: 18, marginBottom: 30 },
-  h1: {
-    fontFamily: '"Fraunces", serif',
-    fontWeight: 600,
-    color: 'var(--tx-hi)',
-    fontSize: 30,
-    letterSpacing: '-.01em',
-    lineHeight: 1.1,
-    margin: 0,
-  },
-  sub: { color: 'var(--tx-lo)', fontSize: 13.5, marginTop: 2 },
-  search: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 9,
-    background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
-    borderRadius: 11,
-    padding: '0 12px',
-    height: 42,
-    minWidth: 230,
-    transition: '.2s',
-    color: 'var(--tx-lo)',
-  },
-  searchInput: {
-    background: 'none',
-    border: 'none',
-    outline: 'none',
-    color: 'var(--tx-hi)',
-    fontSize: 14,
-    width: '100%',
-    fontFamily: 'inherit',
-  } as React.CSSProperties,
-
-  /* --- Meander --- */
-  meander: {
-    height: 8,
-    width: '100%',
-    marginBottom: 34,
-    backgroundImage:
-      'repeating-linear-gradient(90deg, rgba(var(--gold-rgb),.55) 0 2px, transparent 2px 14px)',
-    WebkitMask:
-      "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M0 7h4V3h4v4h4V1h4v6h4' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E\") repeat-x",
-    mask: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M0 7h4V3h4v4h4V1h4v6h4' fill='none' stroke='%23000' stroke-width='1.4'/%3E%3C/svg%3E\") repeat-x",
-    opacity: 0.7,
-  },
-
-  /* --- Section headers --- */
-  sectionHead: { display: 'flex', alignItems: 'baseline', gap: 14, marginBottom: 16 },
-  sectionAccent: {
-    width: 26,
-    height: 2,
-    background: 'var(--gold)',
-    borderRadius: 2,
-    alignSelf: 'center',
-    opacity: 0.8,
-    flexShrink: 0,
-  },
-  sectionTitle: {
-    fontFamily: '"Fraunces", serif',
-    fontWeight: 600,
-    color: 'var(--tx-hi)',
-    fontSize: 19,
-    letterSpacing: '-.01em',
-    margin: 0,
-  },
-  sectionCount: { color: 'var(--tx-faint)', fontSize: 13 },
-
-  /* --- Rows / Grid --- */
-  row: {
-    display: 'grid',
-    gridAutoFlow: 'column',
-    gridAutoColumns: 200,
-    gap: 20,
-    overflowX: 'auto',
-    paddingBottom: 14,
-    scrollSnapType: 'x proximity',
-  } as React.CSSProperties,
+  stage: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '8px 16px 28px' },
+  topbar: { marginBottom: 24 },
+  sub: { color: 'var(--tx)', fontSize: 20, marginTop: 6 },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
-    gap: 24,
+    gap: 28,
   },
-
-  /* --- Chips --- */
   chips: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 28 },
   chip: {
     padding: '8px 14px',
-    borderRadius: 20,
-    fontSize: 13,
-    fontWeight: 500,
+    fontSize: 18,
     background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
-    color: 'var(--tx-lo)',
-    transition: '.18s',
+    border: '2px solid var(--line)',
+    color: 'var(--tx)',
     cursor: 'pointer',
     fontFamily: 'inherit',
   },
   chipActive: {
-    background: 'linear-gradient(180deg, var(--gold-bright), var(--gold))',
-    color: 'var(--on-gold)',
-    border: '1px solid transparent',
-    fontWeight: 600,
+    background: 'var(--cx-accent)',
+    color: 'var(--cx-on-accent)',
+    border: '2px solid transparent',
   },
-
-  /* --- Filter row (format / language / sort) --- */
   filterRow: {
     display: 'flex',
     alignItems: 'center',
@@ -2447,122 +1526,43 @@ const S: Record<string, React.CSSProperties> = {
     gap: 8,
   },
   filterLabel: {
-    fontSize: 13,
-    color: 'var(--tx-lo)',
-    fontWeight: 500,
-    letterSpacing: '.02em',
+    fontSize: 18,
+    color: 'var(--tx)',
   },
   chipsSmall: { display: 'flex', gap: 8 },
   chipSm: {
     padding: '8px 14px',
-    borderRadius: 20,
-    fontSize: 13,
-    fontWeight: 500,
+    fontSize: 18,
     background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
-    color: 'var(--tx-lo)',
-    transition: '.18s',
+    border: '2px solid var(--line)',
+    color: 'var(--tx)',
     cursor: 'pointer',
     fontFamily: 'inherit',
   },
   chipSmActive: {
-    background: 'linear-gradient(180deg, var(--gold-bright), var(--gold))',
-    color: 'var(--on-gold)',
-    border: '1px solid transparent',
-    fontWeight: 600,
+    background: 'var(--cx-accent)',
+    color: 'var(--cx-on-accent)',
+    border: '2px solid transparent',
   },
   select: {
     padding: '8px 14px',
-    borderRadius: 20,
-    fontSize: 13,
+    fontSize: 18,
     background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
     color: 'var(--tx)',
     fontFamily: 'inherit',
     cursor: 'pointer',
-    outline: 'none',
     appearance: 'auto' as const,
   },
-
-  /* --- Import button & menu --- */
-  importBtn: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    padding: '9px 16px',
-    borderRadius: 10,
-    fontSize: 13.5,
-    fontWeight: 600,
-    background: 'linear-gradient(180deg, var(--gold-bright), var(--gold))',
-    color: 'var(--on-gold)',
-    border: 'none',
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    transition: '.18s',
-  },
-  importMenu: {
-    position: 'absolute',
-    top: '100%',
-    right: 0,
-    marginTop: 6,
-    background: 'var(--ink-800)',
-    border: '1px solid var(--line)',
-    borderRadius: 10,
-    padding: 6,
-    zIndex: 50,
-    boxShadow: '0 18px 50px -20px rgba(0,0,0,.7)',
-    minWidth: 200,
-  },
-  importMenuItem: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    width: '100%',
-    padding: '10px 14px',
-    borderRadius: 8,
-    background: 'none',
-    border: 'none',
-    color: 'var(--tx)',
-    fontSize: 13.5,
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    transition: '.15s',
-    textAlign: 'left',
-  },
-  importProgress: {
-    marginBottom: 20,
-    padding: '14px 16px',
-    background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
-    borderRadius: 10,
-  },
-  importProgressBar: {
-    height: 6,
-    background: 'var(--ink-800)',
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 10,
-  },
-  importProgressFill: {
-    display: 'block',
-    height: '100%',
-    background: 'linear-gradient(90deg, var(--verdigris), var(--gold-bright))',
-    borderRadius: 4,
-    transition: 'width .3s',
-  },
-  importProgressText: {
-    fontSize: 13,
-    color: 'var(--tx-lo)',
-  },
-
-  /* --- Empty states --- */
+  importProgress: { marginBottom: 20 },
+  importProgressText: { fontSize: 20, marginTop: 8 },
   empty: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     gap: 12,
     padding: '80px 20px',
-    color: 'var(--tx-lo)',
+    color: 'var(--tx)',
     textAlign: 'center',
   },
   emptyCol: {
@@ -2571,7 +1571,7 @@ const S: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 12,
     padding: '60px 20px',
-    color: 'var(--tx-lo)',
+    color: 'var(--tx)',
     textAlign: 'center',
   },
   emptyBookmarks: {
@@ -2580,7 +1580,7 @@ const S: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 12,
     padding: '80px 20px',
-    color: 'var(--tx-lo)',
+    color: 'var(--tx)',
     textAlign: 'center',
   },
   bookmarksList: {
@@ -2593,10 +1593,8 @@ const S: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '12px 16px',
-    borderRadius: 10,
     background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
-    transition: '.15s',
+    border: '2px solid var(--line)',
   },
   bookmarkContent: {
     display: 'flex',
@@ -2605,20 +1603,12 @@ const S: Record<string, React.CSSProperties> = {
     flex: 1,
     cursor: 'pointer',
   },
-  bookmarkIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    display: 'grid',
-    placeItems: 'center',
-    background: 'rgba(var(--gold-rgb),.12)',
-  },
+  bookmarkIcon: { width: 32, height: 32, display: 'grid', placeItems: 'center', flexShrink: 0 },
   bookmarkInfo: { flex: 1, minWidth: 0 },
   bookmarkTitle: {
-    fontFamily: '"Fraunces", serif',
-    fontWeight: 600,
+    fontFamily: 'var(--font-ui)',
     color: 'var(--tx-hi)',
-    fontSize: 14,
+    fontSize: 19,
     lineHeight: 1.3,
     marginBottom: 2,
     overflow: 'hidden',
@@ -2629,21 +1619,19 @@ const S: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: 6,
-    color: 'var(--tx-faint)',
-    fontSize: 12,
+    color: 'var(--tx)',
+    fontSize: 18,
   },
   bookmarkDot: { opacity: 0.5 },
   bookmarkDelete: {
     padding: '6px 8px',
     background: 'transparent',
-    border: '1px solid transparent',
-    borderRadius: 6,
-    color: 'var(--tx-faint)',
+    border: '2px solid transparent',
+    color: 'var(--tx)',
     cursor: 'pointer',
     display: 'grid',
     placeItems: 'center',
     fontFamily: 'inherit',
-    transition: '.15s',
     flexShrink: 0,
   },
   notesToolbar: {
@@ -2654,11 +1642,10 @@ const S: Record<string, React.CSSProperties> = {
   },
   notesSelect: {
     padding: '8px 12px',
-    borderRadius: 8,
     background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
     color: 'var(--tx)',
-    fontSize: 13,
+    fontSize: 18,
     fontFamily: 'inherit',
     cursor: 'pointer',
     minWidth: 180,
@@ -2668,15 +1655,12 @@ const S: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 8,
     padding: '8px 14px',
-    borderRadius: 8,
     background: 'var(--ink-850)',
-    border: '1px solid var(--gold-dim)',
+    border: '2px solid var(--cx-accent)',
     color: 'var(--tx)',
-    fontSize: 13,
+    fontSize: 18,
     fontFamily: 'inherit',
-    fontWeight: 600,
     cursor: 'pointer',
-    transition: '.15s',
   },
   notesNotice: {
     display: 'flex',
@@ -2685,19 +1669,18 @@ const S: Record<string, React.CSSProperties> = {
     gap: 12,
     padding: '10px 14px',
     marginBottom: 16,
-    borderRadius: 8,
     background: 'var(--ink-850)',
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
     color: 'var(--tx)',
-    fontSize: 13,
+    fontSize: 18,
     lineHeight: 1.4,
     overflowWrap: 'anywhere',
   },
   notesNoticeClose: {
     background: 'transparent',
     border: 'none',
-    color: 'var(--tx-faint)',
-    fontSize: 18,
+    color: 'var(--tx)',
+    fontSize: 25,
     lineHeight: 1,
     cursor: 'pointer',
     padding: '0 4px',
@@ -2705,7 +1688,7 @@ const S: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   noteBody: {
-    fontSize: 14,
+    fontSize: 19,
     color: 'var(--tx)',
     lineHeight: 1.45,
     marginBottom: 2,
@@ -2713,9 +1696,9 @@ const S: Record<string, React.CSSProperties> = {
     overflowWrap: 'anywhere',
   },
   noteQuote: {
-    fontSize: 13,
+    fontSize: 18,
     fontStyle: 'italic',
-    color: 'var(--tx-lo)',
+    color: 'var(--tx)',
     borderLeft: '2px solid var(--line)',
     paddingLeft: 8,
     marginBottom: 4,
@@ -2728,160 +1711,48 @@ const S: Record<string, React.CSSProperties> = {
   highlightSwatch: {
     width: 18,
     height: 34,
-    borderRadius: 6,
-    border: '1px solid var(--line)',
+    border: '2px solid var(--line)',
     flexShrink: 0,
   },
   highlightLabel: {
-    fontSize: 12,
-    fontWeight: 600,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-    color: 'var(--tx-faint)',
+    fontSize: 18,
+    color: 'var(--tx)',
     marginBottom: 2,
   },
   emptyTitle: {
-    fontFamily: '"Fraunces", serif',
+    fontFamily: 'var(--font-ui)',
     color: 'var(--tx)',
-    fontWeight: 600,
-    fontSize: 18,
+    fontSize: 25,
     margin: 0,
   },
-  emptyHint: { fontSize: 14, color: 'var(--tx-faint)', margin: 0, maxWidth: 340 },
-  emptyBtn: {
-    marginTop: 8,
-    padding: '10px 20px',
-    background: 'linear-gradient(180deg, var(--gold-bright), var(--gold))',
-    color: 'var(--on-gold)',
-    border: 'none',
-    borderRadius: 10,
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-  },
-
-  /* --- Card --- */
+  emptyHint: { fontSize: 19, color: 'var(--tx)', margin: 0, maxWidth: 340 },
   card: {
     width: '100%',
     textAlign: 'left',
     display: 'flex',
     flexDirection: 'column',
     gap: 11,
-    transition: 'transform .22s cubic-bezier(.22,.61,.36,1)',
     cursor: 'pointer',
     background: 'none',
     border: 'none',
     padding: 0,
     fontFamily: 'inherit',
   },
-  cover: {
-    position: 'relative',
-    aspectRatio: '2/3',
-    borderRadius: 12,
-    overflow: 'hidden',
-    transition: 'box-shadow .22s cubic-bezier(.22,.61,.36,1)',
-  },
-  docType: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    zIndex: 4,
-    fontSize: 9.5,
-    fontWeight: 700,
-    letterSpacing: '.09em',
-    padding: '4px 7px',
-    borderRadius: 6,
-    color: 'var(--scrim-tx)',
-    background: 'rgba(var(--ink950-rgb),.78)',
-    backdropFilter: 'blur(6px)',
-    border: '1px solid rgba(255,255,255,.18)',
-  },
-  statusTag: {
-    position: 'absolute',
-    left: 10,
-    top: 10,
-    zIndex: 4,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 5,
-    fontSize: 10,
-    fontWeight: 600,
-    letterSpacing: '.02em',
-    padding: '4px 8px 4px 6px',
-    borderRadius: 20,
-    background: 'rgba(var(--ink950-rgb),.78)',
-    backdropFilter: 'blur(6px)',
-    color: 'var(--scrim-tx)',
-    border: '1px solid rgba(255,255,255,.12)',
-  },
-  dot: { width: 7, height: 7, borderRadius: '50%', flexShrink: 0 },
-  coverArt: {
-    position: 'absolute',
-    inset: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-    padding: '16px 14px 14px 18px',
-  },
-  coverAuthor: {
-    fontSize: 10.5,
-    letterSpacing: '.14em',
-    textTransform: 'uppercase',
-    color: 'rgba(255,255,255,.72)',
-    fontWeight: 600,
-  },
-  coverTitle: {
-    fontFamily: '"Fraunces", serif',
-    fontWeight: 600,
-    fontSize: 16,
-    lineHeight: 1.15,
-    color: '#fff',
-    textShadow: '0 1px 12px rgba(0,0,0,.4)',
-    letterSpacing: '-.01em',
-    display: '-webkit-box',
-    WebkitLineClamp: 3,
-    WebkitBoxOrient: 'vertical',
-    overflow: 'hidden',
-  } as React.CSSProperties,
-  coverGlyph: {
-    fontFamily: '"Fraunces", serif',
-    fontSize: 38,
-    color: 'rgba(255,255,255,.24)',
-    alignSelf: 'flex-end',
-    lineHeight: 1,
-  },
-  coverProgress: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 4,
-    background: 'rgba(0,0,0,.4)',
-    zIndex: 4,
-  },
-  coverProgressFill: {
-    display: 'block',
-    height: '100%',
-    background: 'linear-gradient(90deg, var(--verdigris), var(--gold-bright))',
-    borderRadius: 20,
-  },
+  cover: { position: 'relative', aspectRatio: '2/3', margin: 4 },
   cardBody: { display: 'flex', flexDirection: 'column', gap: 3, padding: '0 2px' },
   cardTitle: {
-    fontFamily: '"Fraunces", serif',
-    fontWeight: 600,
+    fontFamily: 'var(--font-ui)',
     color: 'var(--tx-hi)',
-    fontSize: 15,
+    fontSize: 21,
     lineHeight: 1.25,
-    letterSpacing: '-.005em',
     display: '-webkit-box',
     WebkitLineClamp: 2,
     WebkitBoxOrient: 'vertical',
     overflow: 'hidden',
   } as React.CSSProperties,
   cardAuthor: {
-    color: 'var(--tx-lo)',
-    fontSize: 12.5,
+    color: 'var(--tx)',
+    fontSize: 18,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
@@ -2891,8 +1762,8 @@ const S: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 7,
     marginTop: 5,
-    color: 'var(--tx-faint)',
-    fontSize: 11.5,
+    color: 'var(--tx)',
+    fontSize: 18,
   },
   cardFooter: {
     display: 'flex',
@@ -2900,107 +1771,58 @@ const S: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     marginTop: 6,
     paddingTop: 8,
-    borderTop: '1px solid var(--ink-800)',
+    borderTop: '2px solid var(--ink-800)',
   },
-  starRating: { display: 'flex', gap: 2, alignItems: 'center', outline: 'none' },
+  starRating: { display: 'flex', gap: 2, alignItems: 'center' },
   starBtn: {
     cursor: 'pointer',
     display: 'inline-flex',
     padding: 2,
-    borderRadius: 3,
-    transition: 'transform .1s',
   },
   rankTooltip: {
-    fontSize: 10,
-    color: 'var(--gold)',
-    fontWeight: 600,
+    fontSize: 18,
+    color: 'var(--cx-accent)',
     marginLeft: 4,
-    fontFamily: 'var(--font-body)',
   },
   clearRankBtn: {
     padding: '1px 5px',
     background: 'transparent',
     border: 'none',
-    color: 'var(--tx-faint)',
+    color: 'var(--tx)',
     cursor: 'pointer',
-    fontSize: 13,
+    fontSize: 18,
     lineHeight: 1,
     fontFamily: 'inherit',
-    borderRadius: 4,
-    transition: '.15s',
   },
   removeBtn: {
     padding: '3px 8px',
     background: 'transparent',
-    border: '1px solid var(--line)',
-    borderRadius: 6,
-    color: 'var(--tx-faint)',
+    border: '2px solid var(--line)',
+    color: 'var(--tx)',
     cursor: 'pointer',
     display: 'grid',
     placeItems: 'center',
     fontFamily: 'inherit',
-    transition: '.15s',
   },
-
-  /* --- Palette picker --- */
-  palettePopover: {
+  headRow: { display: 'flex', alignItems: 'center', gap: 18 },
+  h1: {
+    fontFamily: 'var(--font-title)',
+    fontWeight: 400,
+    color: 'var(--tx-hi)',
+    fontSize: 56,
+    lineHeight: 1,
+    margin: 0,
+  },
+  coverImg: {
     position: 'absolute',
-    left: 58,
-    bottom: 0,
-    background: 'var(--ink-800)',
-    border: '1px solid var(--line)',
-    borderRadius: 12,
-    padding: 14,
-    zIndex: 50,
-    boxShadow: '0 18px 50px -20px rgba(0,0,0,.7)',
-    minWidth: 200,
-  },
-  palettePopoverTitle: {
-    fontSize: 12,
-    fontWeight: 600,
-    letterSpacing: '.08em',
-    textTransform: 'uppercase',
-    color: 'var(--tx-lo)',
-    marginBottom: 10,
-  },
-  paletteGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(5, 1fr)',
-    gap: 8,
-  },
-  languageOptions: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6,
-  },
-  languageOption: {
+    inset: 0,
     width: '100%',
-    padding: '8px 12px',
-    borderRadius: 8,
-    border: '2px solid transparent',
-    fontFamily: 'inherit',
-    fontSize: 13,
-    fontWeight: 600,
-    textAlign: 'left',
-    whiteSpace: 'nowrap',
-    cursor: 'pointer',
-    transition: '.15s',
+    height: '100%',
+    objectFit: 'cover',
   },
-  paletteSwatch: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    border: '2px solid transparent',
-    cursor: 'pointer',
-    position: 'relative',
-    transition: '.15s',
-    display: 'grid',
-    placeItems: 'center',
-    padding: 0,
-  },
-  paletteSwatchAccent: {
-    width: 8,
-    height: 8,
-    borderRadius: '50%',
+  spinner: {
+    border: '4px solid var(--ink-700)',
+    borderTopColor: 'var(--cx-accent)',
+    animation: 'spin 1s steps(8) infinite',
   },
 };

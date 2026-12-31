@@ -18,13 +18,7 @@ import { DEFAULT_USER_SETTINGS, type Book, type PaletteMode } from '@clio-reader
 import { detectBookFormat } from '@clio-reader/reader-core';
 import { followClioLink, type ReaderController } from './clio-link';
 import { extractBookMetadata, UnreadableBookError } from './import/book-metadata';
-import {
-  applyTheme,
-  savePalettePreference,
-  loadPalettePreference,
-  getPalette,
-  PALETTES,
-} from './themes';
+import { applyTheme, savePalettePreference, loadPalettePreference, PALETTES } from './themes';
 import { coerceLocale, getLocale, setLocale, type Locale } from '@clio-reader/i18n';
 import { persistLocale, useT } from './i18n';
 import { scheduleInitialSync } from './feedback/sync';
@@ -502,7 +496,6 @@ export function App(): JSX.Element {
         books={books}
         theme={theme}
         paletteId={paletteId}
-        palette={getPalette(paletteId)}
         repository={repository}
         importProgress={importProgress}
         importNotice={importNotice}
@@ -531,9 +524,9 @@ const linkToastStyle: CSSProperties = {
   zIndex: 1000,
   maxWidth: '80%',
   padding: '10px 16px',
-  borderRadius: 8,
   background: 'var(--ink-850)',
-  border: '1px solid var(--gold-dim)',
+  border: '2px solid var(--cx-accent)',
   color: 'var(--tx)',
-  fontSize: 14,
+  fontFamily: 'var(--font-ui)',
+  fontSize: 20,
 };
