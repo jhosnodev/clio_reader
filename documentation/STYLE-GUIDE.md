@@ -111,6 +111,9 @@ import { BrandIcon } from './BrandIcon';
 
 ## 3. Tipografía
 
+> La biblioteca de escritorio usa **Jacquard 24** (títulos) y **Jersey 15** (interfaz), incluidas en la app.
+> Ver [`features/20-skin-codice.md`](features/20-skin-codice.md). La tabla de abajo describe el lector y móvil.
+
 | Familia            | Rol                        | Pesos              |
 | ------------------ | -------------------------- | ------------------ |
 | **Fraunces**       | Headings, títulos de card  | 500, 600, 700      |

@@ -693,6 +693,7 @@ test: add integration tests for progress persistence
 | Continuous Release            | `documentation/features/17-continuous-release.md`                 |
 | Plugin Obsidian (F-010)       | `documentation/features/18-plugin-obsidian.md`                    |
 | Feedback remoto y errores     | `documentation/features/19-feedback-remoto.md`                    |
+| Skin Códice (biblioteca)      | `documentation/features/20-skin-codice.md`                        |
 | Cover optimization            | `documentation/features/cover-image-optimization.md`              |
 
 ## 19. Plataformas objetivo
