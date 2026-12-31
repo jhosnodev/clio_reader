@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { useT } from '../i18n';
 
@@ -14,6 +14,7 @@ export function ObsidianSettingsSection({
   const [settings, setSettings] = useState<ObsidianState | null>(null);
   const [vault, setVault] = useState('');
   const [busy, setBusy] = useState(false);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
@@ -32,17 +33,24 @@ export function ObsidianSettingsSection({
 
   if (!settings) return null;
 
+  /** Las acciones van en cola: cada una parte de lo que guardó la anterior. */
+  const enqueue = (action: () => Promise<ObsidianState>): Promise<void> => {
+    queueRef.current = queueRef.current.then(async () => {
+      try {
+        const next = await action();
+        setSettings(next);
+        onChange(next);
+      } catch (err) {
+        console.error('[obsidian] error guardando ajustes:', err);
+      }
+    });
+    return queueRef.current;
+  };
+
   const run = async (action: () => Promise<ObsidianState>): Promise<void> => {
     setBusy(true);
-    try {
-      const next = await action();
-      setSettings(next);
-      onChange(next);
-    } catch (err) {
-      console.error('[obsidian] error guardando ajustes:', err);
-    } finally {
-      setBusy(false);
-    }
+    await enqueue(action);
+    setBusy(false);
   };
 
   const { obsidian } = window.electronAPI;
@@ -74,7 +82,8 @@ export function ObsidianSettingsSection({
             value={vault}
             onChange={(e) => setVault(e.target.value)}
             onBlur={() => {
-              if (vault.trim() !== settings.vault) void run(() => obsidian.setVault(vault));
+              // Sin bloquear los botones: el clic que quita el foco puede ser en uno de ellos.
+              if (vault.trim() !== settings.vault) void enqueue(() => obsidian.setVault(vault));
             }}
           />
         </label>
