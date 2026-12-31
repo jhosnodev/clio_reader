@@ -43,17 +43,19 @@ export function shouldCommit(progress: number, velocityPxMs: number): boolean {
   return velocityPxMs >= COMMIT_VELOCITY_PX_MS;
 }
 
-export type BackAction = 'close-drawer' | 'open-drawer' | 'close-reader';
+export type BackAction = 'close-drawer' | 'open-drawer' | 'exit-zen' | 'close-reader';
 
 /**
  * Decide qué hace el botón/gesto back del sistema en el lector.
  * - Drawer abierto → cerrarlo (primera prioridad).
  * - Robo de gesto reciente en el borde derecho → abrir el drawer (el sistema
  *   reclamó el swipe que el usuario quería para abrir el panel).
+ * - Modo Zen activo → salir de Zen sin cerrar el libro.
  * - En otro caso → cerrar el lector (comportamiento estándar de Android).
  */
 export function resolveBackAction(input: {
   readonly drawerOpen: boolean;
+  readonly zenActive?: boolean;
   readonly edgeStealAt: number;
   readonly now: number;
   readonly windowMs?: number;
@@ -61,5 +63,6 @@ export function resolveBackAction(input: {
   if (input.drawerOpen) return 'close-drawer';
   const windowMs = input.windowMs ?? EDGE_STEAL_WINDOW_MS;
   if (input.edgeStealAt > 0 && input.now - input.edgeStealAt <= windowMs) return 'open-drawer';
+  if (input.zenActive) return 'exit-zen';
   return 'close-reader';
 }

@@ -108,6 +108,15 @@ describe('resolveBackAction', () => {
     ).toBe('open-drawer');
   });
 
+  it('sale de Zen antes de cerrar el lector', () => {
+    expect(
+      resolveBackAction({ drawerOpen: false, zenActive: true, edgeStealAt: 0, now: 1000 }),
+    ).toBe('exit-zen');
+    expect(
+      resolveBackAction({ drawerOpen: true, zenActive: true, edgeStealAt: 0, now: 1000 }),
+    ).toBe('close-drawer');
+  });
+
   it('cierra el lector si no hubo robo de borde', () => {
     expect(resolveBackAction({ drawerOpen: false, edgeStealAt: 0, now: 1000 })).toBe(
       'close-reader',

@@ -288,7 +288,7 @@ El lector (`apps/desktop/reader.html` + `reader-entry.ts`) ofrece:
 - Paneles de **información**, **índice (TOC)**, **búsqueda**, **notas** y **ajustes de lectura**.
 - Ajustes de tema (papel/sepia/noche), tipografía, tamaño de letra e interlineado.
 - **Márgenes** con slider de 8 a 120 px (paso 2, default 48) que persiste en `ReaderPreferences.margin`.
-- **Modo Zen**: oculta los cintillos y expande la página a todo el ancho (`max-width: none`); se entra/sale con el botón o el botón flotante.
+- **Modo Zen**: oculta los cintillos y expande la página a todo el ancho (`max-width: none`); se entra/sale con el botón o el botón flotante (en Android, también con el back del sistema).
 - Selección de texto con widget de 6 colores para resaltar o crear nota (EPUB/MD).
 - **Notas generales** (`scope: 'book'`): atadas solo al libro. Se crean con
   "Guardar como nota general" en el panel de notas, o en la biblioteca

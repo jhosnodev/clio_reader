@@ -84,6 +84,18 @@ async function glyphOnCanvas(glyphPng, glyphBbox, canvasSize, widthRatio) {
     .toBuffer();
 }
 
+const emptyIcons = {
+  books:
+    '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/>',
+  notes: '<path d="M4 5h16v11l-4 4H4z"/><path d="M16 20v-4h4"/><path d="M8 9h8M8 13h5"/>',
+  bookmarks: '<path d="M6 4h12v16l-6-4-6 4z"/>',
+};
+
+function renderLineIcon(paths) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
 const source = await loadSource();
 const { png: glyphPng, bbox } = await extractGlyph(source);
 
@@ -92,6 +104,10 @@ const outputs = [
   ['adaptive-icon.png', glyphOnCanvas(glyphPng, bbox, 1024, 0.58)],
   ['favicon.png', sharp(sourceIcon).resize(48, 48, { kernel: 'lanczos3' }).png().toBuffer()],
   ['splash.png', glyphOnCanvas(glyphPng, bbox, 1284, 0.55)],
+  ...Object.entries(emptyIcons).map(([name, paths]) => [
+    `empty-${name}.png`,
+    renderLineIcon(paths),
+  ]),
 ];
 
 for (const [name, task] of outputs) {

@@ -81,6 +81,9 @@ export function ObsidianSettingsSection({
             style={S.input}
             value={vault}
             onChange={(e) => setVault(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
             onBlur={() => {
               // Sin bloquear los botones: el clic que quita el foco puede ser en uno de ellos.
               if (vault.trim() !== settings.vault) void enqueue(() => obsidian.setVault(vault));

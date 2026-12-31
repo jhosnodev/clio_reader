@@ -2287,8 +2287,10 @@ function setupBack(): void {
  */
 function handleSystemBack(): void {
   const drawer = document.getElementById('drawer');
+  const reader = document.getElementById('reader');
   const action = resolveBackAction({
     drawerOpen: drawer?.classList.contains('show') ?? false,
+    zenActive: reader?.classList.contains('zen') ?? false,
     edgeStealAt: lastEdgeStealAt,
     now: performance.now(),
   });
@@ -2299,6 +2301,10 @@ function handleSystemBack(): void {
   }
   if (action === 'open-drawer') {
     openDrawer(lastPanel?.id ?? 'info', lastPanel?.title ?? t('reader.panel.info'));
+    return;
+  }
+  if (action === 'exit-zen') {
+    reader?.classList.remove('zen');
     return;
   }
   console.log(CLOSE_SENTINEL);
