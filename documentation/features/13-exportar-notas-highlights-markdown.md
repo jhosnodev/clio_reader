@@ -5,9 +5,9 @@
 | **Nombre**                        | Exportar e importar notas y resaltados como Markdown |
 | **Autor**                         | Manus AI                                             |
 | **Fecha de creación**             | 13 de octubre de 2026                                |
-| **Fecha de última actualización** | 7 de noviembre de 2026                               |
+| **Fecha de última actualización** | 30 de diciembre de 2026                              |
 | **Estado**                        | ✅ Implementada (paquete + UI desktop y mobile)      |
-| **Versión del documento**         | 1.0.0                                                |
+| **Versión del documento**         | 1.1.0                                                |
 
 ## Objetivo
 
@@ -69,6 +69,19 @@ nueva. Su bloque lleva `"scope":"book"`; al importar se ignora cualquier
 - Si un bloque `clio:*` falta o está corrupto, se intenta reconstruir la anotación a partir de `selectedText` + `anchor` y se marca como no resuelta.
 - El libro destino se identifica por `bookId`; si no coincide, se puede emparejar por `fileHash` o mostrar advertencia y permitir importar como anotaciones no resueltas.
 - Los ids existentes no se duplican (misma semántica que `importAnnotations`).
+- También se aceptan las notas que crea el plugin de Obsidian: identifican el libro con `clio-book-id` y `clio-title`, y guardan los mismos bloques `clio:*` al final.
+
+## Exportación automática (Obsidian)
+
+Si el usuario elige una carpeta en la sección Obsidian del diálogo, desktop mantiene ahí un archivo por libro con este mismo formato (`apps/desktop/electron/annotations-exporter.ts`):
+
+- **Nombre:** `<título>--<bookId>.md`. Si cambia el título, el archivo anterior se sustituye.
+- **Cuándo:** al arrancar, al elegir la carpeta, un segundo después del último cambio y al cerrar.
+- **Escritura:** archivo temporal y renombrado, solo si cambia algo aparte de `exportedAt`.
+- **Libro sin anotaciones:** su archivo se reescribe vacío. Si se elimina el libro, el archivo se conserva.
+- **Carpeta inexistente:** no se crea; el error se muestra en el diálogo.
+
+El plugin depende de este formato y tiene su propio parser. Un cambio incompatible exige subir `version` y actualizar antes el plugin. Ver [`18-plugin-obsidian.md`](./18-plugin-obsidian.md).
 
 ## Arquitectura
 

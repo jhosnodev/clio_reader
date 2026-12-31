@@ -25,14 +25,14 @@ Este documento indexa las capacidades que están fuera del MVP de biblioteca loc
 | F-007 | Resaltado de texto en PDF                              | —                                                                                                          | Deriva de geometría PDF a texto, anclaje por página   | Futura (horizonte)       |
 | F-008 | Exportar e importar notas y resaltados como Markdown   | [`features/13-exportar-notas-highlights-markdown.md`](./features/13-exportar-notas-highlights-markdown.md) | Modelo de anotaciones, locators y exportación local   | ✅ Implementada          |
 | F-009 | Skill de portabilidad a plataformas                    | [`features/06-skill-portabilidad-plataformas.md`](./features/06-skill-portabilidad-plataformas.md)         | Contratos de `reader-core` y matriz de plataformas    | ✅ Skill creado          |
-| F-010 | Plugin de Obsidian                                     | [`features/18-plugin-obsidian.md`](./features/18-plugin-obsidian.md)                                       | F-001, Markdown estable, deep links y IDs estables    | Futura (Etapa 2)         |
+| F-010 | Plugin de Obsidian                                     | [`features/18-plugin-obsidian.md`](./features/18-plugin-obsidian.md)                                       | F-008, deep links y IDs estables                      | MVP hecho, sin publicar  |
 | F-011 | IA sobre las notas de los libros                       | —                                                                                                          | Notas exportadas, formato abierto y control usuario   | Horizonte                |
 
 ## Priorización inicial
 
 **Etapa 1 (actual) — Desktop:** F-001 sigue siendo la primera recomendable: puede comenzar como exportación/importación local sin cuentas (el corte acotado F-008 ya está implementado como precedente) y es además el contrato que habilita el Knowledge Core (exportar y editar el conocimiento fuera de la app). F-006 puede avanzar en paralelo porque reutiliza la tabla `book_preferences` y el merge global+libro ya implementados; lo que falta es la UI de escritura.
 
-**Etapa 2 — Obsidian:** F-010 se activa cuando F-001 y Markdown sean estables; valida comunidad antes de asumir otra app completa.
+**Etapa 2 — Obsidian:** el MVP de F-010 está implementado en [`clio_plugin`](https://github.com/jhosnodev/clio_plugin) sobre el Markdown de F-008, sin esperar al paquete completo de F-001. Falta validarlo con usuarios reales antes de publicarlo en el directorio de Obsidian y de asumir otra app completa.
 
 **Etapa 3 — Android:** F-004 y la Fase 9 se retoman con el núcleo y los contratos de exportación maduros.
 
