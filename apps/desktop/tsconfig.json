@@ -23,7 +23,8 @@
       "@clio-reader/library": ["../../packages/library/src"],
       "@clio-reader/annotations": ["../../packages/annotations/src"],
       "@clio-reader/feedback": ["../../packages/feedback/src"],
-      "@clio-reader/i18n": ["../../packages/i18n/src"]
+      "@clio-reader/i18n": ["../../packages/i18n/src"],
+      "@clio-reader/themes": ["../../packages/themes/src"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
