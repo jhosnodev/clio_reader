@@ -101,6 +101,18 @@ describe('ObsidianSettingsSection', () => {
     expect(obsidian.setVault.mock.calls).toEqual([['Otro']]);
   });
 
+  it('Enter guarda el vault una sola vez', async () => {
+    await render(ON);
+    obsidian.setVault.mockResolvedValue({ ...ON, vault: 'Otro' });
+    input()!.focus();
+    await type('Otro');
+    await act(
+      async () =>
+        void input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    );
+    expect(obsidian.setVault.mock.calls).toEqual([['Otro']]);
+  });
+
   it('un clic justo después de escribir el vault no se pierde', async () => {
     await render(ON);
     let saved = (_state: ObsidianState): void => {};
